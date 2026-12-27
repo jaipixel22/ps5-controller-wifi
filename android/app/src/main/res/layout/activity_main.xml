@@ -32,6 +32,16 @@
             android:textSize="13sp"
             android:layout_marginEnd="8dp" />
         <Button
+            android:id="@+id/btnEdit"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:text="Editar"
+            android:textSize="12sp"
+            android:backgroundTint="#00AA66"
+            android:textColor="#FFFFFF"
+            android:minWidth="70dp"
+            android:layout_marginEnd="8dp" />
+        <Button
             android:id="@+id/btnConnect"
             android:layout_width="wrap_content"
             android:layout_height="36dp"

@@ -1,5 +1,6 @@
 package com.ps5controller
 
+import android.content.Context
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -15,11 +16,18 @@ class MainActivity : AppCompatActivity() {
     private lateinit var editIp: EditText
     private lateinit var txtStatus: TextView
     private lateinit var btnConnect: Button
+    private lateinit var btnEdit: Button
     private lateinit var controllerView: ControllerView
     private var wsClient: WsClient? = null
     private var isConnected = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private var heartbeatTimer: Timer? = null
+
+    companion object {
+        private const val PREFS = "ps5_controller_prefs"
+        private const val KEY_EDIT_MODE = "edit_mode"
+        private const val KEY_LAYOUT_PREFIX = "layout_"
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -27,12 +35,56 @@ class MainActivity : AppCompatActivity() {
         editIp = findViewById(R.id.editIp)
         txtStatus = findViewById(R.id.txtStatus)
         btnConnect = findViewById(R.id.btnConnect)
+        btnEdit = findViewById(R.id.btnEdit)
         controllerView = findViewById(R.id.controllerView)
         controllerView.onInputEvent = { msg -> sendMessage(msg) }
         btnConnect.setOnClickListener { if (isConnected) disconnect() else connect() }
+        btnEdit.setOnClickListener { toggleEditMode() }
+
+        // Cargar layout guardado
+        controllerView.onLayoutChanged = { saveLayout() }
+        loadLayout()
     }
 
-    override fun onDestroy() { super.onDestroy(); disconnect() }
+    private fun toggleEditMode() {
+        controllerView.editMode = !controllerView.editMode
+        if (controllerView.editMode) {
+            btnEdit.text = "Listo"
+            btnEdit.setBackgroundColor(android.graphics.Color.parseColor("#FF6600"))
+            Toast.makeText(this, "Arrastra los controles a tu gusto. Toca 'Listo' para guardar.", Toast.LENGTH_LONG).show()
+        } else {
+            btnEdit.text = "Editar"
+            btnEdit.setBackgroundColor(android.graphics.Color.parseColor("#00AA66"))
+            saveLayout()
+            Toast.makeText(this, "Posiciones guardadas ✔", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun saveLayout() {
+        val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val editor = prefs.edit()
+        val offsets = controllerView.getOffsets()
+        for ((id, off) in offsets) {
+            editor.putFloat(KEY_LAYOUT_PREFIX + id + "_x", off.first)
+            editor.putFloat(KEY_LAYOUT_PREFIX + id + "_y", off.second)
+        }
+        editor.putBoolean(KEY_EDIT_MODE, controllerView.editMode)
+        editor.apply()
+    }
+
+    private fun loadLayout() {
+        val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val ids = listOf("stick_left", "stick_right", "dpad", "abxy", "lt", "lb", "rb", "rt", "start", "select")
+        val saved = mutableMapOf<String, Pair<Float, Float>>()
+        for (id in ids) {
+            val x = prefs.getFloat(KEY_LAYOUT_PREFIX + id + "_x", 0f)
+            val y = prefs.getFloat(KEY_LAYOUT_PREFIX + id + "_y", 0f)
+            if (x != 0f || y != 0f) saved[id] = Pair(x, y)
+        }
+        if (saved.isNotEmpty()) controllerView.loadOffsets(saved)
+    }
+
+    override fun onDestroy() { super.onDestroy(); disconnect(); saveLayout() }
 
     private fun connect() {
         val ip = editIp.text.toString().trim()

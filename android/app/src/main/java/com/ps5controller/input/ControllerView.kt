@@ -89,6 +89,51 @@ class ControllerView @JvmOverloads constructor(
     // D-pad (a la derecha del stick L)
     private var dpadCx = 0f; private var dpadCy = 0f; private var dpadSize = 0f
 
+    // === MODO EDICIÓN ===
+    var editMode = false
+        set(value) {
+            field = value
+            draggedElement = null
+            invalidate()
+        }
+    // Callback cuando el usuario guarda una nueva posición (persistir)
+    var onLayoutChanged: (() -> Unit)? = null
+    // Elemento actualmente arrastrado
+    private var draggedElement: String? = null
+    // Offset del toque respecto al centro del elemento al empezar a arrastrar
+    private var dragOffsetX = 0f; private var dragOffsetY = 0f
+
+    // Offsets guardados (fracciones de w/h) para persistencia
+    private val offsets = mutableMapOf<String, Pair<Float, Float>>()
+
+    // Posiciones base (centro normalizado 0..1) de cada elemento arrastrable
+    private fun basePositions(): Map<String, Pair<Float, Float>> = mapOf(
+        "stick_left" to Pair(0.20f, 0.72f),
+        "stick_right" to Pair(0.78f, 0.74f),
+        "dpad" to Pair(0.44f, 0.72f),
+        "abxy" to Pair(0.78f, 0.45f),
+        "lt" to Pair(0.075f, 0.095f),
+        "lb" to Pair(0.20f, 0.095f),
+        "rb" to Pair(0.80f, 0.095f),
+        "rt" to Pair(0.925f, 0.095f),
+        "start" to Pair(0.575f, 0.235f),
+        "select" to Pair(0.425f, 0.235f)
+    )
+
+    fun loadOffsets(saved: Map<String, Pair<Float, Float>>) {
+        offsets.clear()
+        offsets.putAll(saved)
+        computeLayout()
+        invalidate()
+    }
+
+    fun getOffsets(): Map<String, Pair<Float, Float>> = offsets.toMap()
+
+    private fun applyOffset(id: String, baseX: Float, baseY: Float): Pair<Float, Float> {
+        val off = offsets[id] ?: return Pair(baseX, baseY)
+        return Pair((baseX + off.first).coerceIn(0.02f, 0.98f), (baseY + off.second).coerceIn(0.02f, 0.98f))
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         this.w = w.toFloat(); this.h = h.toFloat()
@@ -97,58 +142,59 @@ class ControllerView @JvmOverloads constructor(
 
     private fun computeLayout() {
         val m = minOf(w, h)
+        val base = basePositions()
 
-        // === GATILLOS Y HOMBROS - esquinas superiores ===
+        // === GATILLOS Y HOMBROS ===
         val trigW = w * 0.11f
         val trigH = h * 0.13f
-        val trigTop = h * 0.03f
-        val trigGap = w * 0.015f
-        val edgeX = w * 0.02f
 
-        // Izquierda: LT y LB lado a lado
-        ltRect = RectF(edgeX, trigTop, edgeX + trigW, trigTop + trigH)
-        lbRect = RectF(ltRect.right + trigGap, trigTop, lbRect.right.takeIf { false } ?: (ltRect.right + trigGap + trigW), trigTop + trigH)
+        val (ltNx, ltNy) = applyOffset("lt", base["lt"]!!.first, base["lt"]!!.second)
+        val (lbNx, lbNy) = applyOffset("lb", base["lb"]!!.first, base["lb"]!!.second)
+        val (rbNx, rbNy) = applyOffset("rb", base["rb"]!!.first, base["rb"]!!.second)
+        val (rtnx, rtny) = applyOffset("rt", base["rt"]!!.first, base["rt"]!!.second)
 
-        // Derecha: RB y RT lado a lado
-        rtRect = RectF(w - edgeX - trigW, trigTop, w - edgeX, trigTop + trigH)
-        rbRect = RectF(rtRect.left - trigGap - trigW, trigTop, rtRect.left - trigGap, trigTop + trigH)
+        ltRect = RectF(ltNx * w - trigW / 2f, ltNy * h - trigH / 2f, ltNx * w + trigW / 2f, ltNy * h + trigH / 2f)
+        lbRect = RectF(lbNx * w - trigW / 2f, lbNy * h - trigH / 2f, lbNx * w + trigW / 2f, lbNy * h + trigH / 2f)
+        rtRect = RectF(rtnx * w - trigW / 2f, rtny * h - trigH / 2f, rtnx * w + trigW / 2f, rtny * h + trigH / 2f)
+        rbRect = RectF(rbNx * w - trigW / 2f, rbNy * h - trigH / 2f, rbNx * w + trigW / 2f, rbNy * h + trigH / 2f)
 
-        // === ABXY - rombo Xbox (Y arriba, B derecha, A abajo, X izquierda) escalado 1.6x ===
-        abxyR = m * 0.083f  // 0.052 * 1.6
-        val abxyCx = w * 0.78f
-        val abxyCy = h * 0.45f
-        val abxySpread = m * 0.125f  // 0.078 * 1.6
+        // === ABXY - rombo Xbox (se mueve como grupo) ===
+        abxyR = m * 0.083f
+        val (abxyNx, abxyNy) = applyOffset("abxy", base["abxy"]!!.first, base["abxy"]!!.second)
+        val abxyCx = abxyNx * w
+        val abxyCy = abxyNy * h
+        val abxySpread = m * 0.125f
 
-        // Formato Xbox: Y arriba, B derecha, A abajo, X izquierda
-        yCx = abxyCx; yCy = abxyCy - abxySpread  // arriba - amarillo
-        bCx = abxyCx + abxySpread; bCy = abxyCy   // derecha - rojo
-        aCx = abxyCx; aCy = abxyCy + abxySpread   // abajo - verde
-        xCx = abxyCx - abxySpread; xCy = abxyCy   // izquierda - azul
+        yCx = abxyCx; yCy = abxyCy - abxySpread
+        bCx = abxyCx + abxySpread; bCy = abxyCy
+        aCx = abxyCx; aCy = abxyCy + abxySpread
+        xCx = abxyCx - abxySpread; xCy = abxyCy
 
-        // === STICK L - mitad inferior izquierda (escalado 1.5x) ===
-        leftStickR = m * 0.15f  // 0.10 * 1.5
-        leftStickCx = w * 0.20f
-        leftStickCy = h * 0.72f
+        // === STICK L ===
+        leftStickR = m * 0.15f
+        val (lsNx, lsNy) = applyOffset("stick_left", base["stick_left"]!!.first, base["stick_left"]!!.second)
+        leftStickCx = lsNx * w
+        leftStickCy = lsNy * h
 
-        // === D-PAD - a la derecha del stick L (escalado 1.6x) ===
-        dpadSize = m * 0.339f  // 0.212 * 1.6
-        dpadCx = w * 0.44f
-        dpadCy = h * 0.72f
+        // === D-PAD ===
+        dpadSize = m * 0.339f
+        val (dpNx, dpNy) = applyOffset("dpad", base["dpad"]!!.first, base["dpad"]!!.second)
+        dpadCx = dpNx * w
+        dpadCy = dpNy * h
 
-        // === STICK R - zona inferior derecha (escalado 1.5x) ===
-        rightStickR = m * 0.15f  // 0.10 * 1.5
-        rightStickCx = w * 0.78f
-        rightStickCy = h * 0.74f
+        // === STICK R ===
+        rightStickR = m * 0.15f
+        val (rsNx, rsNy) = applyOffset("stick_right", base["stick_right"]!!.first, base["stick_right"]!!.second)
+        rightStickCx = rsNx * w
+        rightStickCy = rsNy * h
 
-        // === START / SELECT - centro superior, lado a lado (escalado 1.3x) ===
-        val capW = m * 0.169f  // 0.13 * 1.3
-        val capH = m * 0.072f  // 0.055 * 1.3
-        val capGap = m * 0.033f  // 0.025 * 1.3
-        val capY = h * 0.20f
-        val capCx = w / 2f
-
-        startRect = RectF(capCx + capGap / 2f, capY, capCx + capGap / 2f + capW, capY + capH)
-        selectRect = RectF(capCx - capGap / 2f - capW, capY, capCx - capGap / 2f, capY + capH)
+        // === START / SELECT ===
+        val capW = m * 0.169f
+        val capH = m * 0.072f
+        val (stNx, stNy) = applyOffset("start", base["start"]!!.first, base["start"]!!.second)
+        val (seNx, seNy) = applyOffset("select", base["select"]!!.first, base["select"]!!.second)
+        startRect = RectF(stNx * w - capW / 2f, stNy * h - capH / 2f, stNx * w + capW / 2f, stNy * h + capH / 2f)
+        selectRect = RectF(seNx * w - capW / 2f, seNy * h - capH / 2f, seNx * w + capW / 2f, seNy * h + capH / 2f)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -160,6 +206,43 @@ class ControllerView @JvmOverloads constructor(
         drawABXY(canvas)
         drawSticks(canvas)
         drawDpad(canvas)
+
+        // Indicador de modo edición
+        if (editMode) {
+            val paintEditBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#2200FF88"); style = Paint.Style.FILL
+            }
+            val paintEditTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#00FF88"); textAlign = Paint.Align.CENTER
+                textSize = 28f; isFakeBoldText = true
+            }
+            canvas.drawRect(0f, 0f, w, h * 0.06f, paintEditBg)
+            canvas.drawText("✥ MODO EDICIÓN — arrastra los controles ✥", w / 2f, h * 0.045f, paintEditTxt)
+
+            // Resaltar el elemento que se está arrastrando
+            draggedElement?.let { id ->
+                val paintHighlight = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.parseColor("#00FF88"); style = Paint.Style.STROKE; strokeWidth = 4f
+                }
+                when (id) {
+                    "stick_left" -> canvas.drawCircle(leftStickCx, leftStickCy, leftStickR + 8f, paintHighlight)
+                    "stick_right" -> canvas.drawCircle(rightStickCx, rightStickCy, rightStickR + 8f, paintHighlight)
+                    "dpad" -> canvas.drawRect(dpadCx - dpadSize / 2f - 8f, dpadCy - dpadSize / 2f - 8f, dpadCx + dpadSize / 2f + 8f, dpadCy + dpadSize / 2f + 8f, paintHighlight)
+                    "abxy" -> {
+                        canvas.drawCircle(yCx, yCy, abxyR + 8f, paintHighlight)
+                        canvas.drawCircle(bCx, bCy, abxyR + 8f, paintHighlight)
+                        canvas.drawCircle(aCx, aCy, abxyR + 8f, paintHighlight)
+                        canvas.drawCircle(xCx, xCy, abxyR + 8f, paintHighlight)
+                    }
+                    "lt" -> canvas.drawRect(ltRect.left - 8f, ltRect.top - 8f, ltRect.right + 8f, ltRect.bottom + 8f, paintHighlight)
+                    "lb" -> canvas.drawRect(lbRect.left - 8f, lbRect.top - 8f, lbRect.right + 8f, lbRect.bottom + 8f, paintHighlight)
+                    "rt" -> canvas.drawRect(rtRect.left - 8f, rtRect.top - 8f, rtRect.right + 8f, rtRect.bottom + 8f, paintHighlight)
+                    "rb" -> canvas.drawRect(rbRect.left - 8f, rbRect.top - 8f, rbRect.right + 8f, rbRect.bottom + 8f, paintHighlight)
+                    "start" -> canvas.drawRect(startRect.left - 8f, startRect.top - 8f, startRect.right + 8f, startRect.bottom + 8f, paintHighlight)
+                    "select" -> canvas.drawRect(selectRect.left - 8f, selectRect.top - 8f, selectRect.right + 8f, selectRect.bottom + 8f, paintHighlight)
+                }
+            }
+        }
     }
 
     // --- GATILLOS Y HOMBROS ---
@@ -295,6 +378,10 @@ class ControllerView @JvmOverloads constructor(
 
     // ==================== TOUCH ====================
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (editMode) {
+            handleEditTouch(event)
+            return true
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> handleTouch(event, true, 0)
             MotionEvent.ACTION_POINTER_DOWN -> handleTouch(event, true, event.actionIndex)
@@ -304,6 +391,77 @@ class ControllerView @JvmOverloads constructor(
             MotionEvent.ACTION_CANCEL -> releaseAll()
         }
         return true
+    }
+
+    // === LÓGICA DE EDICIÓN (arrastrar elementos) ===
+    private fun handleEditTouch(event: MotionEvent) {
+        val x = event.getX()
+        val y = event.getY()
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                draggedElement = findElementAt(x, y)
+                if (draggedElement != null) {
+                    val (ex, ey) = elementCenter(draggedElement!!)
+                    dragOffsetX = x - ex
+                    dragOffsetY = y - ey
+                }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val el = draggedElement
+                if (el != null) {
+                    val nx = ((x - dragOffsetX) / w).coerceIn(0.02f, 0.98f)
+                    val ny = ((y - dragOffsetY) / h).coerceIn(0.02f, 0.98f)
+                    val base = basePositions()[el] ?: return
+                    // Offset = nueva posición - posición base
+                    offsets[el] = Pair(nx - base.first, ny - base.second)
+                    computeLayout()
+                    invalidate()
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (draggedElement != null) {
+                    draggedElement = null
+                    onLayoutChanged?.invoke()
+                }
+            }
+        }
+    }
+
+    // Devuelve el id del elemento tocado, o null
+    private fun findElementAt(x: Float, y: Float): String? {
+        // Sticks
+        if (hypot(x - leftStickCx, y - leftStickCy) < leftStickR * 1.2f) return "stick_left"
+        if (hypot(x - rightStickCx, y - rightStickCy) < rightStickR * 1.2f) return "stick_right"
+        // D-pad
+        if (checkDpad(x, y)) return "dpad"
+        // ABXY (cualquiera de los 4)
+        if (checkCircle(x, y, yCx, yCy, abxyR)) return "abxy"
+        if (checkCircle(x, y, bCx, bCy, abxyR)) return "abxy"
+        if (checkCircle(x, y, aCx, aCy, abxyR)) return "abxy"
+        if (checkCircle(x, y, xCx, xCy, abxyR)) return "abxy"
+        // Gatillos
+        if (ltRect.contains(x, y)) return "lt"
+        if (lbRect.contains(x, y)) return "lb"
+        if (rtRect.contains(x, y)) return "rt"
+        if (rbRect.contains(x, y)) return "rb"
+        // Sistema
+        if (startRect.contains(x, y)) return "start"
+        if (selectRect.contains(x, y)) return "select"
+        return null
+    }
+
+    private fun elementCenter(id: String): Pair<Float, Float> = when (id) {
+        "stick_left" -> Pair(leftStickCx, leftStickCy)
+        "stick_right" -> Pair(rightStickCx, rightStickCy)
+        "dpad" -> Pair(dpadCx, dpadCy)
+        "abxy" -> Pair((yCx + bCx + aCx + xCx) / 4f, (yCy + bCy + aCy + xCy) / 4f)
+        "lt" -> Pair(ltRect.centerX(), ltRect.centerY())
+        "lb" -> Pair(lbRect.centerX(), lbRect.centerY())
+        "rt" -> Pair(rtRect.centerX(), rtRect.centerY())
+        "rb" -> Pair(rbRect.centerX(), rbRect.centerY())
+        "start" -> Pair(startRect.centerX(), startRect.centerY())
+        "select" -> Pair(selectRect.centerX(), selectRect.centerY())
+        else -> Pair(0f, 0f)
     }
 
     private fun handleTouch(event: MotionEvent, isDown: Boolean, index: Int) {
