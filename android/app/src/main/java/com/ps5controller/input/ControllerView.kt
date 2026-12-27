@@ -17,22 +17,22 @@ class ControllerView @JvmOverloads constructor(
 
     // Colores
     private val colorBg = Color.parseColor("#000000")
-    private val colorTrigger = Color.parseColor("#9E9E9E")       // gris neutro claro
-    private val colorTriggerPressed = Color.parseColor("#5C5C5C") // gris oscuro al presionar
-    private val colorTriggerText = Color.parseColor("#111111")    // texto negro
-    private val colorABXY_Y = Color.parseColor("#FFD700")         // amarillo
-    private val colorABXY_B = Color.parseColor("#FF3333")         // rojo
-    private val colorABXY_A = Color.parseColor("#33CC33")         // verde
-    private val colorABXY_X = Color.parseColor("#3399FF")         // azul
-    private val colorABXYText = Color.parseColor("#111111")       // texto negro
+    private val colorTrigger = Color.parseColor("#9E9E9E")
+    private val colorTriggerPressed = Color.parseColor("#5C5C5C")
+    private val colorTriggerText = Color.parseColor("#111111")
+    private val colorABXY_Y = Color.parseColor("#FFD700")
+    private val colorABXY_B = Color.parseColor("#FF3333")
+    private val colorABXY_A = Color.parseColor("#33CC33")
+    private val colorABXY_X = Color.parseColor("#3399FF")
+    private val colorABXYText = Color.parseColor("#111111")
     private val colorABXYBorder = Color.parseColor("#444444")
-    private val colorStickRing = Color.parseColor("#FFFFFF")      // anillo blanco
-    private val colorStickCore = Color.parseColor("#8A8A8A")      // núcleo gris
+    private val colorStickRing = Color.parseColor("#FFFFFF")
+    private val colorStickCore = Color.parseColor("#8A8A8A")
     private val colorStickCoreActive = Color.parseColor("#00D4FF")
-    private val colorStickLabel = Color.parseColor("#111111")     // texto negro dentro
-    private val colorSystem = Color.parseColor("#9E9E9E")         // cápsulas grises claras
+    private val colorStickLabel = Color.parseColor("#111111")
+    private val colorSystem = Color.parseColor("#9E9E9E")
     private val colorSystemPressed = Color.parseColor("#5C5C5C")
-    private val colorSystemText = Color.parseColor("#111111")     // texto negro
+    private val colorSystemText = Color.parseColor("#111111")
     private val colorDpadBlock = Color.parseColor("#1A1A1A")
     private val colorDpadBorder = Color.parseColor("#666666")
     private val colorDpadArrow = Color.parseColor("#AAAAAA")
@@ -51,6 +51,9 @@ class ControllerView @JvmOverloads constructor(
     private val paintDpadBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorDpadBorder; style = Paint.Style.STROKE; strokeWidth = 2f }
     private val paintDpadArrow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorDpadArrow; style = Paint.Style.FILL }
     private val paintDpadPressed = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorDpadPressed; style = Paint.Style.FILL }
+    private val paintABXYBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = colorABXYBorder; style = Paint.Style.STROKE; strokeWidth = 3f
+    }
 
     // Estado
     private val pressedButtons = mutableSetOf<String>()
@@ -65,25 +68,25 @@ class ControllerView @JvmOverloads constructor(
     // Geometría
     private var w = 0f; private var h = 0f
 
-    // Gatillos - dos columnas por esquina (landscape)
-    private var rtRect = RectF(); private var rbRect = RectF()
+    // Gatillos y hombros (esquinas superiores)
     private var ltRect = RectF(); private var lbRect = RectF()
+    private var rbRect = RectF(); private var rtRect = RectF()
 
-    // ABXY (rombo centro-izquierda)
+    // ABXY (rombo zona derecha-alta)
     private var yCx = 0f; private var yCy = 0f
     private var bCx = 0f; private var bCy = 0f
     private var aCx = 0f; private var aCy = 0f
     private var xCx = 0f; private var xCy = 0f
     private var abxyR = 0f
 
-    // Sticks (R arriba-derecha, L centro-abajo)
-    private var rightStickCx = 0f; private var rightStickCy = 0f; private var rightStickR = 0f
+    // Sticks (L mitad inferior izquierda, R zona inferior derecha)
     private var leftStickCx = 0f; private var leftStickCy = 0f; private var leftStickR = 0f
+    private var rightStickCx = 0f; private var rightStickCy = 0f; private var rightStickR = 0f
 
-    // Sistema (borde derecho): cápsulas START/SELECT
+    // Sistema (centro superior, cápsulas lado a lado)
     private var startRect = RectF(); private var selectRect = RectF()
 
-    // D-pad (esquina inferior derecha)
+    // D-pad (a la derecha del stick L)
     private var dpadCx = 0f; private var dpadCy = 0f; private var dpadSize = 0f
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -93,62 +96,58 @@ class ControllerView @JvmOverloads constructor(
     }
 
     private fun computeLayout() {
-        // === GATILLOS SUPERIORES (RT, RB) - esquina superior izquierda ===
-        // left: 1%–13%, top: 2%–34%, dos bloques altos verticales juntos
-        val trigBlockW = w * 0.06f  // cada bloque ~6% de ancho
-        val trigBlockH = h * 0.32f  // ~32% de alto (2% a 34%)
-        val trigTop = h * 0.02f
-        val trigLeft = w * 0.01f
+        val m = minOf(w, h)
 
-        rtRect = RectF(trigLeft, trigTop, trigLeft + trigBlockW, trigTop + trigBlockH)
-        rbRect = RectF(trigLeft + trigBlockW + w * 0.005f, trigTop, trigLeft + trigBlockW * 2 + w * 0.005f, trigTop + trigBlockH)
+        // === GATILLOS Y HOMBROS - esquinas superiores ===
+        val trigW = w * 0.11f
+        val trigH = h * 0.13f
+        val trigTop = h * 0.03f
+        val trigGap = w * 0.015f
+        val edgeX = w * 0.02f
 
-        // === GATILLOS INFERIORES (LT, LB) - esquina inferior izquierda ===
-        // left: 1%–13%, bottom: 2%–34% (espejo de superiores)
-        val trigBottom = h * 0.98f
-        ltRect = RectF(trigLeft, trigBottom - trigBlockH, trigLeft + trigBlockW, trigBottom)
-        lbRect = RectF(trigLeft + trigBlockW + w * 0.005f, trigBottom - trigBlockH, trigLeft + trigBlockW * 2 + w * 0.005f, trigBottom)
+        // Izquierda: LT y LB lado a lado
+        ltRect = RectF(edgeX, trigTop, edgeX + trigW, trigTop + trigH)
+        lbRect = RectF(ltRect.right + trigGap, trigTop, lbRect.right.takeIf { false } ?: (ltRect.right + trigGap + trigW), trigTop + trigH)
 
-        // === ROMBO ABXY - desplazado arriba-izquierda ===
-        // centerX: 25%, centerY: 36%, más compacto
-        abxyR = minOf(w, h) * 0.045f
-        val abxyCx = w * 0.25f
-        val abxyCy = h * 0.36f
-        val abxySpread = minOf(w, h) * 0.065f  // separación compacta
+        // Derecha: RB y RT lado a lado
+        rtRect = RectF(w - edgeX - trigW, trigTop, w - edgeX, trigTop + trigH)
+        rbRect = RectF(rtRect.left - trigGap - trigW, trigTop, rtRect.left - trigGap, trigTop + trigH)
 
-        yCx = abxyCx - abxySpread; yCy = abxyCy          // izquierda - amarillo
-        bCx = abxyCx; bCy = abxyCy - abxySpread           // arriba - rojo
-        aCx = abxyCx + abxySpread; aCy = abxyCy           // derecha - verde
-        xCx = abxyCx; xCy = abxyCy + abxySpread           // abajo - azul
+        // === ABXY - rombo zona derecha-alta ===
+        abxyR = m * 0.042f
+        val abxyCx = w * 0.78f
+        val abxyCy = h * 0.45f
+        val abxySpread = m * 0.062f
 
-        // === STICK L - abajo a la izquierda-centro ===
-        // centerX: 34%, centerY: 74%
-        leftStickR = minOf(w, h) * 0.09f
-        leftStickCx = w * 0.34f
-        leftStickCy = h * 0.74f
+        yCx = abxyCx - abxySpread; yCy = abxyCy
+        bCx = abxyCx; bCy = abxyCy - abxySpread
+        aCx = abxyCx + abxySpread; aCy = abxyCy
+        xCx = abxyCx; xCy = abxyCy + abxySpread
 
-        // === STICK R - arriba a la derecha ===
-        // centerX: 68%, centerY: 30%
-        rightStickR = minOf(w, h) * 0.09f
-        rightStickCx = w * 0.68f
-        rightStickCy = h * 0.30f
+        // === STICK L - mitad inferior izquierda ===
+        leftStickR = m * 0.10f
+        leftStickCx = w * 0.20f
+        leftStickCy = h * 0.72f
 
-        // === START / SELECT - borde derecho media-baja ===
-        // right: 1.5%, top: 52%–74%, dos cápsulas apiladas y estrechas
-        val sysW = w * 0.035f  // más estrechas
-        val sysH = h * 0.10f
-        val sysX = w * 0.985f - sysW  // right: 1.5%
-        val sysTop1 = h * 0.52f
-        val sysTop2 = sysTop1 + sysH + h * 0.01f  // gap de 1%
+        // === D-PAD - a la derecha del stick L ===
+        dpadSize = m * 0.17f
+        dpadCx = w * 0.44f
+        dpadCy = h * 0.72f
 
-        startRect = RectF(sysX, sysTop1, sysX + sysW, sysTop1 + sysH)
-        selectRect = RectF(sysX, sysTop2, sysX + sysW, sysTop2 + sysH)
+        // === STICK R - zona inferior derecha ===
+        rightStickR = m * 0.10f
+        rightStickCx = w * 0.78f
+        rightStickCy = h * 0.74f
 
-        // === D-PAD - esquina inferior derecha ===
-        // right: 3%, bottom: 4%
-        dpadSize = minOf(w, h) * 0.18f
-        dpadCx = w * 0.97f - dpadSize / 2f  // right: 3%
-        dpadCy = h * 0.96f - dpadSize / 2f   // bottom: 4%
+        // === START / SELECT - centro superior, lado a lado ===
+        val capW = m * 0.13f
+        val capH = m * 0.055f
+        val capGap = m * 0.025f
+        val capY = h * 0.20f
+        val capCx = w / 2f
+
+        startRect = RectF(capCx + capGap / 2f, capY, capCx + capGap / 2f + capW, capY + capH)
+        selectRect = RectF(capCx - capGap / 2f - capW, capY, capCx - capGap / 2f, capY + capH)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -156,33 +155,49 @@ class ControllerView @JvmOverloads constructor(
         canvas.drawRect(0f, 0f, w, h, paintBg)
 
         drawTriggers(canvas)
+        drawSystem(canvas)
         drawABXY(canvas)
         drawSticks(canvas)
-        drawSystem(canvas)
         drawDpad(canvas)
     }
 
-    // --- GATILLOS ---
+    // --- GATILLOS Y HOMBROS ---
     private fun drawTriggers(canvas: Canvas) {
-        drawTrigger(canvas, rtRect, "RT", "rt" in pressedButtons)
-        drawTrigger(canvas, rbRect, "RB", "rb" in pressedButtons)
         drawTrigger(canvas, ltRect, "LT", "lt" in pressedButtons)
         drawTrigger(canvas, lbRect, "LB", "lb" in pressedButtons)
+        drawTrigger(canvas, rbRect, "RB", "rb" in pressedButtons)
+        drawTrigger(canvas, rtRect, "RT", "rt" in pressedButtons)
     }
 
     private fun drawTrigger(canvas: Canvas, rect: RectF, label: String, pressed: Boolean) {
-        canvas.drawRoundRect(rect, 20f, 20f, if (pressed) paintTriggerPressed else paintTrigger)
-        // Rotar etiqueta 90° antihorario
-        canvas.save()
-        canvas.rotate(-90f, rect.centerX(), rect.centerY())
+        canvas.drawRoundRect(rect, 14f, 14f, if (pressed) paintTriggerPressed else paintTrigger)
+        // Texto derecho, centrado, sin rotación
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = colorTriggerText
             textAlign = Paint.Align.CENTER
-            textSize = minOf(rect.width(), rect.height()) * 0.35f
+            textSize = minOf(rect.width(), rect.height()) * 0.38f
             isFakeBoldText = true
         }
         canvas.drawText(label, rect.centerX(), rect.centerY() + p.textSize / 3f, p)
-        canvas.restore()
+    }
+
+    // --- SISTEMA (centro superior, lado a lado) ---
+    private fun drawSystem(canvas: Canvas) {
+        drawCapsule(canvas, selectRect, "SELECT", "select" in pressedButtons)
+        drawCapsule(canvas, startRect, "START", "start" in pressedButtons)
+    }
+
+    private fun drawCapsule(canvas: Canvas, rect: RectF, label: String, pressed: Boolean) {
+        val radius = rect.height() / 2f
+        canvas.drawRoundRect(rect, radius, radius, if (pressed) paintSystemPressed else paintSystem)
+        // Texto derecho, centrado, sin rotación
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = colorSystemText
+            textAlign = Paint.Align.CENTER
+            textSize = minOf(rect.height() * 0.55f, rect.width() / (label.length * 0.65f))
+            isFakeBoldText = true
+        }
+        canvas.drawText(label, rect.centerX(), rect.centerY() + p.textSize / 3f, p)
     }
 
     // --- ABXY ---
@@ -200,21 +215,14 @@ class ControllerView @JvmOverloads constructor(
         }
         canvas.drawCircle(cx, cy, abxyR, fill)
         canvas.drawCircle(cx, cy, abxyR, paintABXYBorder)
-        // Letra rotada 90° antihorario
-        canvas.save()
-        canvas.rotate(-90f, cx, cy)
+        // Letra negra grande, derecha, sin rotación
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = colorABXYText
             textAlign = Paint.Align.CENTER
-            textSize = abxyR * 1.1f
+            textSize = abxyR * 0.95f
             isFakeBoldText = true
         }
         canvas.drawText(label, cx, cy + p.textSize / 3f, p)
-        canvas.restore()
-    }
-
-    private val paintABXYBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = colorABXYBorder; style = Paint.Style.STROKE; strokeWidth = 3f
     }
 
     private fun brighten(color: Int, amount: Int): Int {
@@ -226,8 +234,8 @@ class ControllerView @JvmOverloads constructor(
 
     // --- STICKS ---
     private fun drawSticks(canvas: Canvas) {
-        drawStick(canvas, rightStickCx, rightStickCy, rightStickR, rightStickX, rightStickY, rightStickActive, "R")
         drawStick(canvas, leftStickCx, leftStickCy, leftStickR, leftStickX, leftStickY, leftStickActive, "L")
+        drawStick(canvas, rightStickCx, rightStickCy, rightStickR, rightStickX, rightStickY, rightStickActive, "R")
     }
 
     private fun drawStick(canvas: Canvas, cx: Float, cy: Float, r: Float, sx: Float, sy: Float, active: Boolean, label: String) {
@@ -238,46 +246,21 @@ class ControllerView @JvmOverloads constructor(
         val nx = cx + sx * r * 0.5f
         val ny = cy + sy * r * 0.5f
         canvas.drawCircle(nx, ny, innerR, if (active) paintStickCoreActive else paintStickCore)
-        // Letra pequeña rotada 90° dentro del núcleo
-        canvas.save()
-        canvas.rotate(-90f, nx, ny)
+        // Letra negra centrada dentro del núcleo, sin rotación
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = colorStickLabel
             textAlign = Paint.Align.CENTER
-            textSize = innerR * 0.8f
+            textSize = innerR * 0.9f
             isFakeBoldText = true
         }
         canvas.drawText(label, nx, ny + p.textSize / 3f, p)
-        canvas.restore()
-    }
-
-    // --- SISTEMA (cápsulas/píldoras) ---
-    private fun drawSystem(canvas: Canvas) {
-        drawCapsule(canvas, startRect, "START", "start" in pressedButtons)
-        drawCapsule(canvas, selectRect, "SELECT", "select" in pressedButtons)
-    }
-
-    private fun drawCapsule(canvas: Canvas, rect: RectF, label: String, pressed: Boolean) {
-        val radius = rect.height() / 2f
-        canvas.drawRoundRect(rect, radius, radius, if (pressed) paintSystemPressed else paintSystem)
-        // Texto rotado 90° antihorario
-        canvas.save()
-        canvas.rotate(-90f, rect.centerX(), rect.centerY())
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = colorSystemText
-            textAlign = Paint.Align.CENTER
-            textSize = rect.width() * 0.55f
-            isFakeBoldText = true
-        }
-        canvas.drawText(label, rect.centerX(), rect.centerY() + p.textSize / 3f, p)
-        canvas.restore()
     }
 
     // --- D-PAD ---
     private fun drawDpad(canvas: Canvas) {
         val half = dpadSize / 2f
-        val blockW = dpadSize * 0.40f
-        val blockH = dpadSize * 0.40f
+        val blockW = dpadSize * 0.38f
+        val blockH = dpadSize * 0.38f
 
         val upRect = RectF(dpadCx - blockW / 2f, dpadCy - half, dpadCx + blockW / 2f, dpadCy - half + blockH)
         val downRect = RectF(dpadCx - blockW / 2f, dpadCy + half - blockH, dpadCx + blockW / 2f, dpadCy + half)
@@ -334,29 +317,29 @@ class ControllerView @JvmOverloads constructor(
         }
 
         // === STICKS (prioridad alta) ===
-        val rDist = hypot(x - rightStickCx, y - rightStickCy)
         val lDist = hypot(x - leftStickCx, y - leftStickCy)
+        val rDist = hypot(x - rightStickCx, y - rightStickCy)
 
-        if (rDist < rightStickR * 1.15f && rDist <= lDist) {
-            rightStickActive = true
-            rightStickPointerId = id
-            pointerActions[id] = "stick_right"
-            updateRightStick(x, y)
-            return
-        }
-        if (lDist < leftStickR * 1.15f && lDist < rDist) {
+        if (lDist < leftStickR * 1.15f && lDist <= rDist) {
             leftStickActive = true
             leftStickPointerId = id
             pointerActions[id] = "stick_left"
             updateLeftStick(x, y)
             return
         }
+        if (rDist < rightStickR * 1.15f && rDist < lDist) {
+            rightStickActive = true
+            rightStickPointerId = id
+            pointerActions[id] = "stick_right"
+            updateRightStick(x, y)
+            return
+        }
 
-        // === GATILLOS ===
-        if (rtRect.contains(x, y)) { pressButton("rt", id); return }
-        if (rbRect.contains(x, y)) { pressButton("rb", id); return }
+        // === GATILLOS / HOMBROS ===
         if (ltRect.contains(x, y)) { pressButton("lt", id); return }
         if (lbRect.contains(x, y)) { pressButton("lb", id); return }
+        if (rbRect.contains(x, y)) { pressButton("rb", id); return }
+        if (rtRect.contains(x, y)) { pressButton("rt", id); return }
 
         // === ABXY ===
         if (checkCircle(x, y, yCx, yCy, abxyR)) { pressButton("y", id); return }
@@ -377,43 +360,51 @@ class ControllerView @JvmOverloads constructor(
             val id = event.getPointerId(i)
             val x = event.getX(i)
             val y = event.getY(i)
-            if (id == rightStickPointerId && rightStickActive) updateRightStick(x, y)
-            else if (id == leftStickPointerId && leftStickActive) updateLeftStick(x, y)
+            if (id == leftStickPointerId && leftStickActive) updateLeftStick(x, y)
+            else if (id == rightStickPointerId && rightStickActive) updateRightStick(x, y)
         }
-    }
-
-    private fun updateRightStick(x: Float, y: Float) {
-        // Ejes normales: dx derecho = +, dy abajo = + (sin inversión)
-        val dx = x - rightStickCx
-        val dy = y - rightStickCy
-        val dist = hypot(dx, dy)
-        val maxDist = rightStickR
-
-        if (dist > maxDist) {
-            rightStickX = dx / dist
-            rightStickY = dy / dist
-        } else {
-            rightStickX = dx / maxDist
-            rightStickY = dy / maxDist
-        }
-        onInputEvent?.invoke(InputMessage.StickEvent("stick", "right", (rightStickX * 32767).toInt(), (rightStickY * 32767).toInt()))
-        invalidate()
     }
 
     private fun updateLeftStick(x: Float, y: Float) {
+        // Pantalla 0°: dx derecho = +, dy abajo = +
+        // Envío al PC: sendX = dx/maxR, sendY = -dy/maxR (arriba = +1, abajo = -1)
         val dx = x - leftStickCx
         val dy = y - leftStickCy
         val dist = hypot(dx, dy)
         val maxDist = leftStickR
 
+        var nx: Float; var ny: Float
         if (dist > maxDist) {
-            leftStickX = dx / dist
-            leftStickY = dy / dist
+            nx = dx / maxDist; ny = dy / maxDist
         } else {
-            leftStickX = dx / maxDist
-            leftStickY = dy / maxDist
+            nx = dx / maxDist; ny = dy / maxDist
         }
-        onInputEvent?.invoke(InputMessage.StickEvent("stick", "left", (leftStickX * 32767).toInt(), (leftStickY * 32767).toInt()))
+        // Clamp a [-1, 1]
+        nx = nx.coerceIn(-1f, 1f)
+        ny = ny.coerceIn(-1f, 1f)
+
+        leftStickX = nx; leftStickY = ny
+        onInputEvent?.invoke(InputMessage.StickEvent("stick", "left", (nx * 32767).toInt(), (-ny * 32767).toInt()))
+        invalidate()
+    }
+
+    private fun updateRightStick(x: Float, y: Float) {
+        val dx = x - rightStickCx
+        val dy = y - rightStickCy
+        val dist = hypot(dx, dy)
+        val maxDist = rightStickR
+
+        var nx: Float; var ny: Float
+        if (dist > maxDist) {
+            nx = dx / maxDist; ny = dy / maxDist
+        } else {
+            nx = dx / maxDist; ny = dy / maxDist
+        }
+        nx = nx.coerceIn(-1f, 1f)
+        ny = ny.coerceIn(-1f, 1f)
+
+        rightStickX = nx; rightStickY = ny
+        onInputEvent?.invoke(InputMessage.StickEvent("stick", "right", (nx * 32767).toInt(), (-ny * 32767).toInt()))
         invalidate()
     }
 
