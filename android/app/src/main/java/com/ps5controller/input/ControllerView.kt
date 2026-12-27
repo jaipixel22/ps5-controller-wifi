@@ -531,6 +531,15 @@ class ControllerView @JvmOverloads constructor(
     // Umbral de cambio para enviar (reduce spam sin causar drift)
     private val STICK_SEND_THRESHOLD = 150
 
+    // === INVERSIÓN DE EJES ===
+    // Ajustables para que coincidan con la convención de cada juego/servidor.
+    // true = invierte el eje. Cambia estos si un juego mueve al revés.
+    // Por defecto: X invertido en ambos sticks (izquierda->izquierda en juego).
+    var invertLeftX = true
+    var invertLeftY = false
+    var invertRightX = true
+    var invertRightY = false
+
     // Últimos valores enviados (para detección de delta)
     private var leftSentX = 0; private var leftSentY = 0
     private var rightSentX = 0; private var rightSentY = 0
@@ -564,12 +573,16 @@ class ControllerView @JvmOverloads constructor(
         val (ox, oy, isCenter) = processStick(x, y, leftStickCx, leftStickCy, leftStickR)
 
         // Snap-to-center: si está dentro de deadzone, valor EXACTO 0
-        val fx = if (isCenter) 0f else ox
-        val fy = if (isCenter) 0f else oy
+        var fx = if (isCenter) 0f else ox
+        var fy = if (isCenter) 0f else oy
+
+        // Aplicar inversión de ejes según convención del juego
+        if (invertLeftX) fx = -fx
+        if (invertLeftY) fy = -fy
 
         leftStickX = fx; leftStickY = fy
 
-        // Eje Y corregido: arriba = + (Xbox/XInput). dy pantalla abajo = +, se niega.
+        // Eje Y: arriba = + (Xbox/XInput). dy pantalla abajo = +, se niega.
         val sendX = (fx * 32767).toInt()
         val sendY = (-fy * 32767).toInt()
 
@@ -585,8 +598,11 @@ class ControllerView @JvmOverloads constructor(
     private fun updateRightStick(x: Float, y: Float) {
         val (ox, oy, isCenter) = processStick(x, y, rightStickCx, rightStickCy, rightStickR)
 
-        val fx = if (isCenter) 0f else ox
-        val fy = if (isCenter) 0f else oy
+        var fx = if (isCenter) 0f else ox
+        var fy = if (isCenter) 0f else oy
+
+        if (invertRightX) fx = -fx
+        if (invertRightY) fy = -fy
 
         rightStickX = fx; rightStickY = fy
 

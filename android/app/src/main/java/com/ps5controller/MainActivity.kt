@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AlertDialog
 import com.ps5controller.input.ControllerView
 import com.ps5controller.net.InputMessage
 import com.ps5controller.ws.WsClient
@@ -17,6 +18,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var txtStatus: TextView
     private lateinit var btnConnect: Button
     private lateinit var btnEdit: Button
+    private lateinit var btnConfig: Button
     private lateinit var controllerView: ControllerView
     private var wsClient: WsClient? = null
     private var isConnected = false
@@ -36,14 +38,61 @@ class MainActivity : AppCompatActivity() {
         txtStatus = findViewById(R.id.txtStatus)
         btnConnect = findViewById(R.id.btnConnect)
         btnEdit = findViewById(R.id.btnEdit)
+        btnConfig = findViewById(R.id.btnConfig)
         controllerView = findViewById(R.id.controllerView)
         controllerView.onInputEvent = { msg -> sendMessage(msg) }
         btnConnect.setOnClickListener { if (isConnected) disconnect() else connect() }
         btnEdit.setOnClickListener { toggleEditMode() }
+        btnConfig.setOnClickListener { showAxisConfigDialog() }
 
         // Cargar layout guardado
         controllerView.onLayoutChanged = { saveLayout() }
         loadLayout()
+        loadAxisConfig()
+    }
+
+    private fun showAxisConfigDialog() {
+        val cbLeftX = CheckBox(this).apply { text = "Invertir Stick L — X (izquierda)"; setOnCheckedChangeListener { _, c -> controllerView.invertLeftX = c } }
+        val cbLeftY = CheckBox(this).apply { text = "Invertir Stick L — Y (arriba/abajo)"; setOnCheckedChangeListener { _, c -> controllerView.invertLeftY = c } }
+        val cbRightX = CheckBox(this).apply { text = "Invertir Stick R — X (izquierda)"; setOnCheckedChangeListener { _, c -> controllerView.invertRightX = c } }
+        val cbRightY = CheckBox(this).apply { text = "Invertir Stick R — Y (arriba/abajo)"; setOnCheckedChangeListener { _, c -> controllerView.invertRightY = c } }
+
+        // Marcar los actuales
+        cbLeftX.isChecked = controllerView.invertLeftX
+        cbLeftY.isChecked = controllerView.invertLeftY
+        cbRightX.isChecked = controllerView.invertRightX
+        cbRightY.isChecked = controllerView.invertRightY
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 24)
+            addView(cbLeftX); addView(cbLeftY); addView(cbRightX); addView(cbRightY)
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("⚙ Inversión de ejes")
+            .setView(container)
+            .setPositiveButton("Guardar") { _, _ -> saveAxisConfig() }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun saveAxisConfig() {
+        val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putBoolean("invert_left_x", controllerView.invertLeftX)
+            .putBoolean("invert_left_y", controllerView.invertLeftY)
+            .putBoolean("invert_right_x", controllerView.invertRightX)
+            .putBoolean("invert_right_y", controllerView.invertRightY)
+            .apply()
+    }
+
+    private fun loadAxisConfig() {
+        val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        controllerView.invertLeftX = prefs.getBoolean("invert_left_x", true)
+        controllerView.invertLeftY = prefs.getBoolean("invert_left_y", false)
+        controllerView.invertRightX = prefs.getBoolean("invert_right_x", true)
+        controllerView.invertRightY = prefs.getBoolean("invert_right_y", false)
     }
 
     private fun toggleEditMode() {
