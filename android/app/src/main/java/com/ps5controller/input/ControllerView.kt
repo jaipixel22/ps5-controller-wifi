@@ -113,11 +113,11 @@ class ControllerView @JvmOverloads constructor(
         rtRect = RectF(w - edgeX - trigW, trigTop, w - edgeX, trigTop + trigH)
         rbRect = RectF(rtRect.left - trigGap - trigW, trigTop, rtRect.left - trigGap, trigTop + trigH)
 
-        // === ABXY - rombo Xbox (Y arriba, B derecha, A abajo, X izquierda) ===
-        abxyR = m * 0.052f  // escalado 1.25x
+        // === ABXY - rombo Xbox (Y arriba, B derecha, A abajo, X izquierda) escalado 1.6x ===
+        abxyR = m * 0.083f  // 0.052 * 1.6
         val abxyCx = w * 0.78f
         val abxyCy = h * 0.45f
-        val abxySpread = m * 0.078f  // escalado 1.25x
+        val abxySpread = m * 0.125f  // 0.078 * 1.6
 
         // Formato Xbox: Y arriba, B derecha, A abajo, X izquierda
         yCx = abxyCx; yCy = abxyCy - abxySpread  // arriba - amarillo
@@ -125,25 +125,25 @@ class ControllerView @JvmOverloads constructor(
         aCx = abxyCx; aCy = abxyCy + abxySpread   // abajo - verde
         xCx = abxyCx - abxySpread; xCy = abxyCy   // izquierda - azul
 
-        // === STICK L - mitad inferior izquierda ===
-        leftStickR = m * 0.10f
+        // === STICK L - mitad inferior izquierda (escalado 1.5x) ===
+        leftStickR = m * 0.15f  // 0.10 * 1.5
         leftStickCx = w * 0.20f
         leftStickCy = h * 0.72f
 
-        // === D-PAD - a la derecha del stick L (escalado 1.25x) ===
-        dpadSize = m * 0.212f  // 0.17 * 1.25
+        // === D-PAD - a la derecha del stick L (escalado 1.6x) ===
+        dpadSize = m * 0.339f  // 0.212 * 1.6
         dpadCx = w * 0.44f
         dpadCy = h * 0.72f
 
-        // === STICK R - zona inferior derecha ===
-        rightStickR = m * 0.10f
+        // === STICK R - zona inferior derecha (escalado 1.5x) ===
+        rightStickR = m * 0.15f  // 0.10 * 1.5
         rightStickCx = w * 0.78f
         rightStickCy = h * 0.74f
 
-        // === START / SELECT - centro superior, lado a lado ===
-        val capW = m * 0.13f
-        val capH = m * 0.055f
-        val capGap = m * 0.025f
+        // === START / SELECT - centro superior, lado a lado (escalado 1.3x) ===
+        val capW = m * 0.169f  // 0.13 * 1.3
+        val capH = m * 0.072f  // 0.055 * 1.3
+        val capGap = m * 0.033f  // 0.025 * 1.3
         val capY = h * 0.20f
         val capCx = w / 2f
 
