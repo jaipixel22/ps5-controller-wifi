@@ -366,54 +366,108 @@ class ControllerView @JvmOverloads constructor(
         }
     }
 
-    // Deadzone radial para ambos sticks
-    private val STICK_DEADZONE = 0.10f
+    // === PARÁMETROS DE CALIDAD DEL STICK ===
+    // Deadzone radial: ignora ruido cerca del centro
+    private val STICK_DEADZONE = 0.14f
+    // Smoothing (low-pass): 0 = sin filtro, 0.9 = muy suave. Controla la latencia vs temblor.
+    private val STICK_SMOOTH = 0.55f
+    // Umbral de cambio mínimo para enviar (evita spam de paquetes idénticos)
+    private val STICK_SEND_THRESHOLD = 200  // en unidades de 32767 (~0.6%)
+    // Umbral para considerar el stick "solto" y no seguir enviando
+    private val STICK_EPSILON = 60
 
-    private fun updateLeftStick(x: Float, y: Float) {
-        val dx = x - leftStickCx
-        val dy = y - leftStickCy
+    // Últimos valores crudos (para filtrado)
+    private var leftRawX = 0f; private var leftRawY = 0f
+    private var rightRawX = 0f; private var rightRawY = 0f
+    // Últimos valores enviados (para detección de delta)
+    private var leftSentX = 0; private var leftSentY = 0
+    private var rightSentX = 0; private var rightSentY = 0
+
+    // Procesa un toque de stick: deadzone radial + remapeo + smoothing + delta-send
+    private fun processStick(
+        x: Float, y: Float, cx: Float, cy: Float, maxDist: Float,
+        rawX: Float, rawY: Float, smooth: Float
+    ): Triple<Float, Float, Float> {
+        val dx = x - cx
+        val dy = y - cy
         val dist = hypot(dx, dy)
-        val maxDist = leftStickR
+        val normDist = dist / maxDist
 
-        // Deadzone: si dist < deadzone * maxDist, enviar 0,0
-        if (dist < STICK_DEADZONE * maxDist) {
-            leftStickX = 0f; leftStickY = 0f
-            onInputEvent?.invoke(InputMessage.StickEvent("stick", "left", 0, 0))
-            invalidate()
-            return
+        // Deadzone radial con remapeo: el rango fuera de la deadzone
+        // se re-escala a [0,1] para que el stick alcance full deflection
+        // sin "zona muerta dura" que se sienta artificial
+        val effectiveDist: Float
+        val magnitude: Float
+        if (normDist < STICK_DEADZONE) {
+            effectiveDist = 0f
+            magnitude = 0f
+        } else {
+            // Remapeo: de [deadzone, 1] -> [0, 1]
+            magnitude = ((normDist - STICK_DEADZONE) / (1f - STICK_DEADZONE)).coerceIn(0f, 1f)
+            effectiveDist = magnitude
         }
 
-        var nx = dx / maxDist
-        var ny = dy / maxDist
-        // Clamp a [-1, 1]
-        nx = nx.coerceIn(-1f, 1f)
-        ny = ny.coerceIn(-1f, 1f)
+        // Dirección normalizada (si hay magnitud)
+        val dirX: Float
+        val dirY: Float
+        if (effectiveDist > 0f) {
+            dirX = dx / dist
+            dirY = dy / dist
+        } else {
+            dirX = 0f; dirY = 0f
+        }
 
-        leftStickX = nx; leftStickY = ny
-        onInputEvent?.invoke(InputMessage.StickEvent("stick", "left", (nx * 32767).toInt(), (-ny * 32767).toInt()))
+        // Vector con magnitud remapeada
+        val targetX = dirX * effectiveDist
+        val targetY = dirY * effectiveDist
+
+        // Smoothing (low-pass exponencial) contra el valor crudo anterior
+        val smoothedX = rawX + (targetX - rawX) * (1f - smooth)
+        val smoothedY = rawY + (targetY - rawY) * (1f - smooth)
+
+        return Triple(smoothedX, smoothedY, magnitude)
+    }
+
+    private fun updateLeftStick(x: Float, y: Float) {
+        val (sx, sy, mag) = processStick(x, y, leftStickCx, leftStickCy, leftStickR, leftRawX, leftRawY, STICK_SMOOTH)
+        leftRawX = sx; leftRawY = sy
+
+        // Si magnitud ~0, forzar centro exacto
+        val fx = if (mag < 0.01f) 0f else sx
+        val fy = if (mag < 0.01f) 0f else sy
+
+        leftStickX = fx; leftStickY = fy
+
+        // Convertir a unidades de 32767. CORRECCIÓN DE EJE Y:
+        // dy pantalla: abajo = +. Pero Xbox/XInput espera arriba = +.
+        // Por eso se niega: sendY = -fy
+        val sendX = (fx * 32767).toInt()
+        val sendY = (-fy * 32767).toInt()
+
+        // Solo enviar si cambió significativamente (reduce latencia y spam)
+        if (abs(sendX - leftSentX) > STICK_SEND_THRESHOLD || abs(sendY - leftSentY) > STICK_SEND_THRESHOLD) {
+            leftSentX = sendX; leftSentY = sendY
+            onInputEvent?.invoke(InputMessage.StickEvent("stick", "left", sendX, sendY))
+        }
         invalidate()
     }
 
     private fun updateRightStick(x: Float, y: Float) {
-        val dx = x - rightStickCx
-        val dy = y - rightStickCy
-        val dist = hypot(dx, dy)
-        val maxDist = rightStickR
+        val (sx, sy, mag) = processStick(x, y, rightStickCx, rightStickCy, rightStickR, rightRawX, rightRawY, STICK_SMOOTH)
+        rightRawX = sx; rightRawY = sy
 
-        if (dist < STICK_DEADZONE * maxDist) {
-            rightStickX = 0f; rightStickY = 0f
-            onInputEvent?.invoke(InputMessage.StickEvent("stick", "right", 0, 0))
-            invalidate()
-            return
+        val fx = if (mag < 0.01f) 0f else sx
+        val fy = if (mag < 0.01f) 0f else sy
+
+        rightStickX = fx; rightStickY = fy
+
+        val sendX = (fx * 32767).toInt()
+        val sendY = (-fy * 32767).toInt()
+
+        if (abs(sendX - rightSentX) > STICK_SEND_THRESHOLD || abs(sendY - rightSentY) > STICK_SEND_THRESHOLD) {
+            rightSentX = sendX; rightSentY = sendY
+            onInputEvent?.invoke(InputMessage.StickEvent("stick", "right", sendX, sendY))
         }
-
-        var nx = dx / maxDist
-        var ny = dy / maxDist
-        nx = nx.coerceIn(-1f, 1f)
-        ny = ny.coerceIn(-1f, 1f)
-
-        rightStickX = nx; rightStickY = ny
-        onInputEvent?.invoke(InputMessage.StickEvent("stick", "right", (nx * 32767).toInt(), (-ny * 32767).toInt()))
         invalidate()
     }
 
@@ -446,6 +500,8 @@ class ControllerView @JvmOverloads constructor(
                 leftStickActive = false
                 leftStickPointerId = -1
                 leftStickX = 0f; leftStickY = 0f
+                leftRawX = 0f; leftRawY = 0f
+                leftSentX = 0; leftSentY = 0
                 // Envío inmediato del paquete neutro
                 onInputEvent?.invoke(InputMessage.StickEvent("stick", "left", 0, 0))
                 // Reenvío de respaldo tras breve delay (anti-drift por pérdida de paquetes)
@@ -457,6 +513,8 @@ class ControllerView @JvmOverloads constructor(
                 rightStickActive = false
                 rightStickPointerId = -1
                 rightStickX = 0f; rightStickY = 0f
+                rightRawX = 0f; rightRawY = 0f
+                rightSentX = 0; rightSentY = 0
                 // Envío inmediato del paquete neutro
                 onInputEvent?.invoke(InputMessage.StickEvent("stick", "right", 0, 0))
                 // Reenvío de respaldo tras breve delay
@@ -479,6 +537,10 @@ class ControllerView @JvmOverloads constructor(
         leftStickPointerId = -1; rightStickPointerId = -1
         leftStickX = 0f; leftStickY = 0f
         rightStickX = 0f; rightStickY = 0f
+        leftRawX = 0f; leftRawY = 0f
+        rightRawX = 0f; rightRawY = 0f
+        leftSentX = 0; leftSentY = 0
+        rightSentX = 0; rightSentY = 0
         // Envío inmediato de paquetes neutros
         onInputEvent?.invoke(InputMessage.StickEvent("stick", "left", 0, 0))
         onInputEvent?.invoke(InputMessage.StickEvent("stick", "right", 0, 0))
