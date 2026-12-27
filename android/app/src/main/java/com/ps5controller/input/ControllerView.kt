@@ -65,6 +65,7 @@ class ControllerView @JvmOverloads constructor(
     private var psCx = 0f; private var psCy = 0f
     private var smallBtnR = 0f
     private var l3Rect = RectF(); private var r3Rect = RectF()
+    private var dividerX = 0f
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
@@ -73,24 +74,67 @@ class ControllerView @JvmOverloads constructor(
     }
 
     private fun computeLayout() {
+        val halfW = w / 2f
         val cx = w / 2f
         val cy = h / 2f
-        val unit = minOf(w, h) * 0.08f  // Unidad más grande
+        val unit = minOf(w, h) * 0.065f
 
-        // === STICKS (más grandes y separados) ===
-        leftStickR = unit * 2.8f
-        leftStickCx = w * 0.15f
-        leftStickCy = cy + h * 0.08f
+        // Divisor visual de mitades
+        val dividerX = cx
 
-        rightStickR = unit * 2.8f
-        rightStickCx = w * 0.85f
-        rightStickCy = cy + h * 0.08f
+        // === MITAD IZQUIERDA (L1/L2/L3, Stick Izq, D-Pad) ===
+        // L1 - esquina superior izquierda
+        val shoulderW = halfW * 0.45f
+        val shoulderH = h * 0.10f
+        val shoulderY = h * 0.03f
+        val shoulderGap = h * 0.02f
 
-        // === BOTONES DE CARA (más grandes y separados) ===
-        faceBtnR = unit * 1.4f  // Botones más grandes
-        val faceCx = w * 0.78f
-        val faceCy = cy - h * 0.22f
-        val faceSpread = unit * 2.2f  // Más separación
+        l1Rect = RectF(halfW * 0.05f, shoulderY, halfW * 0.05f + shoulderW, shoulderY + shoulderH)
+        l2Rect = RectF(l1Rect.left, l1Rect.bottom + shoulderGap, l1Rect.right, l1Rect.bottom + shoulderGap + shoulderH * 1.3f)
+
+        // Stick Izquierdo - centro-izquierda, zona media
+        leftStickR = unit * 3.2f
+        leftStickCx = halfW * 0.30f
+        leftStickCy = cy + h * 0.05f
+
+        // L3 - debajo del stick izquierdo
+        val stickBtnW = unit * 2.4f
+        val stickBtnH = unit * 1.2f
+        l3Rect = RectF(
+            leftStickCx - stickBtnW / 2f,
+            leftStickCy + leftStickR + unit * 0.4f,
+            leftStickCx + stickBtnW / 2f,
+            leftStickCy + leftStickR + unit * 0.4f + stickBtnH
+        )
+
+        // D-Pad - zona superior-media izquierda, entre L2 y stick
+        dpadSize = unit * 3.8f
+        dpadCx = halfW * 0.70f
+        dpadCy = cy - h * 0.02f
+
+        // === MITAD DERECHA (R1/R2/R3, Stick Der, △○✕□) ===
+        // R1 - esquina superior derecha
+        r1Rect = RectF(w - halfW * 0.05f - shoulderW, shoulderY, w - halfW * 0.05f, shoulderY + shoulderH)
+        r2Rect = RectF(r1Rect.left, r1Rect.bottom + shoulderGap, r1Rect.right, r1Rect.bottom + shoulderGap + shoulderH * 1.3f)
+
+        // Stick Derecho - centro-derecha, zona media
+        rightStickR = unit * 3.2f
+        rightStickCx = w - halfW * 0.30f
+        rightStickCy = cy + h * 0.05f
+
+        // R3 - debajo del stick derecho
+        r3Rect = RectF(
+            rightStickCx - stickBtnW / 2f,
+            rightStickCy + rightStickR + unit * 0.4f,
+            rightStickCx + stickBtnW / 2f,
+            rightStickCy + rightStickR + unit * 0.4f + stickBtnH
+        )
+
+        // Botones de Cara (△ ○ ✕ □) - zona superior derecha, en cruz
+        faceBtnR = unit * 1.6f
+        val faceCx = w - halfW * 0.28f
+        val faceCy = cy - h * 0.15f
+        val faceSpread = unit * 2.4f
 
         btnTriangleCx = faceCx
         btnTriangleCy = faceCy - faceSpread
@@ -101,60 +145,46 @@ class ControllerView @JvmOverloads constructor(
         btnSquareCx = faceCx - faceSpread
         btnSquareCy = faceCy
 
-        // === D-PAD (más grande) ===
-        dpadSize = unit * 3.5f
-        dpadCx = w * 0.22f
-        dpadCy = cy - h * 0.22f
-
-        // === HOMBROS (más separados de los bordes) ===
-        val shoulderY = h * 0.03f
-        val shoulderH = h * 0.10f
-        val shoulderW = w * 0.18f
-        val gap = w * 0.04f
-
-        l1Rect = RectF(w * 0.03f, shoulderY, w * 0.03f + shoulderW, shoulderY + shoulderH)
-        r1Rect = RectF(w - 0.03f - shoulderW, shoulderY, w - 0.03f, shoulderY + shoulderH)
-
-        val trigH = shoulderH * 1.4f
-        l2Rect = RectF(l1Rect.left, l1Rect.bottom + gap, l1Rect.right, l1Rect.bottom + gap + trigH)
-        r2Rect = RectF(r1Rect.left, r1Rect.bottom + gap, r1Rect.right, r1Rect.bottom + gap + trigH)
-
-        // === TOUCHPAD (centro) ===
-        val tpW = w * 0.22f
-        val tpH = h * 0.18f
+        // === CENTRO (Touchpad + Share + Options + PS) ===
+        // Touchpad - franja central delgada
+        val tpW = halfW * 0.35f
+        val tpH = h * 0.14f
         touchpadRect = RectF(cx - tpW / 2f, cy - tpH / 2f, cx + tpW / 2f, cy + tpH / 2f)
 
-        // === BOTONES PEQUEÑOS (más grandes) ===
-        smallBtnR = unit * 0.9f
-        val smallY = cy - h * 0.05f
-
-        shareCx = cx - tpW / 2f - unit * 1.8f
-        shareCy = smallY
-        optionsCx = cx + tpW / 2f + unit * 1.8f
-        optionsCy = smallY
+        // Botones pequeños - lado izquierdo del touchpad
+        smallBtnR = unit * 1.0f
+        shareCx = touchpadRect.left - unit * 1.6f
+        shareCy = cy - unit * 0.3f
+        optionsCx = touchpadRect.right + unit * 1.6f
+        optionsCy = cy - unit * 0.3f
         psCx = cx
-        psCy = touchpadRect.bottom + unit * 2.0f
+        psCy = touchpadRect.bottom + unit * 1.8f
 
-        // === L3/R3 (debajo de los sticks) ===
-        val l3W = unit * 2.0f
-        val l3H = unit * 1.0f
-        l3Rect = RectF(
-            leftStickCx - l3W / 2f,
-            leftStickCy + leftStickR + unit * 0.5f,
-            leftStickCx + l3W / 2f,
-            leftStickCy + leftStickR + unit * 0.5f + l3H
-        )
-        r3Rect = RectF(
-            rightStickCx - l3W / 2f,
-            rightStickCy + rightStickR + unit * 0.5f,
-            rightStickCx + l3W / 2f,
-            rightStickCy + rightStickR + unit * 0.5f + l3H
-        )
+        // Guardar referencia al divisor para dibujarlo
+        this.dividerX = dividerX
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         canvas.drawRect(0f, 0f, w, h, paintBg)
+
+        // Dibujar divisor de mitades
+        val paintDivider = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#2A2A4A")
+            style = Paint.Style.STROKE
+            strokeWidth = 2f
+        }
+        canvas.drawLine(dividerX, 0f, dividerX, h, paintDivider)
+
+        // Etiquetas de zona
+        val paintZone = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#333355")
+            textAlign = Paint.Align.CENTER
+            textSize = 12f
+        }
+        canvas.drawText("IZQUIERDA", w * 0.25f, 16f, paintZone)
+        canvas.drawText("DERECHA", w * 0.75f, 16f, paintZone)
+
         drawShoulders(canvas)
         drawFaceButtons(canvas)
         drawDpad(canvas)
