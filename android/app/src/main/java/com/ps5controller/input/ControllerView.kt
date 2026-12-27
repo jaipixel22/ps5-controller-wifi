@@ -524,86 +524,58 @@ class ControllerView @JvmOverloads constructor(
         }
     }
 
-    // === PARÁMETROS DE CALIDAD DEL STICK ===
-    // Deadzone radial: ignora ruido cerca del centro
-    private val STICK_DEADZONE = 0.14f
-    // Smoothing (low-pass): 0 = sin filtro, 0.9 = muy suave. Controla la latencia vs temblor.
-    private val STICK_SMOOTH = 0.55f
-    // Umbral de cambio mínimo para enviar (evita spam de paquetes idénticos)
-    private val STICK_SEND_THRESHOLD = 200  // en unidades de 32767 (~0.6%)
-    // Umbral para considerar el stick "solto" y no seguir enviando
-    private val STICK_EPSILON = 60
+    // === PARÁMETROS DE CALIDAD DEL STICK (sin drift) ===
+    // Deadzone radial DURO: dentro de este radio el valor es EXACTAMENTE 0.
+    // Esto es lo que usan las apps buenas: nada de smoothing que retenga valor.
+    private val STICK_DEADZONE = 0.12f
+    // Umbral de cambio para enviar (reduce spam sin causar drift)
+    private val STICK_SEND_THRESHOLD = 150
 
-    // Últimos valores crudos (para filtrado)
-    private var leftRawX = 0f; private var leftRawY = 0f
-    private var rightRawX = 0f; private var rightRawY = 0f
     // Últimos valores enviados (para detección de delta)
     private var leftSentX = 0; private var leftSentY = 0
     private var rightSentX = 0; private var rightSentY = 0
 
-    // Procesa un toque de stick: deadzone radial + remapeo + smoothing + delta-send
+    // Procesa un toque de stick: deadzone duro + remapeo + snap-to-center.
+    // NO usa smoothing exponencial (eso causaba drift al soltar).
+    // Devuelve (x, y, isCenter) en [-1,1].
     private fun processStick(
-        x: Float, y: Float, cx: Float, cy: Float, maxDist: Float,
-        rawX: Float, rawY: Float, smooth: Float
-    ): Triple<Float, Float, Float> {
+        x: Float, y: Float, cx: Float, cy: Float, maxDist: Float
+    ): Triple<Float, Float, Boolean> {
         val dx = x - cx
         val dy = y - cy
         val dist = hypot(dx, dy)
         val normDist = dist / maxDist
 
-        // Deadzone radial con remapeo: el rango fuera de la deadzone
-        // se re-escala a [0,1] para que el stick alcance full deflection
-        // sin "zona muerta dura" que se sienta artificial
-        val effectiveDist: Float
-        val magnitude: Float
+        // Deadzone duro: dentro -> exactamente 0 (sin residuo)
         if (normDist < STICK_DEADZONE) {
-            effectiveDist = 0f
-            magnitude = 0f
-        } else {
-            // Remapeo: de [deadzone, 1] -> [0, 1]
-            magnitude = ((normDist - STICK_DEADZONE) / (1f - STICK_DEADZONE)).coerceIn(0f, 1f)
-            effectiveDist = magnitude
+            return Triple(0f, 0f, true)
         }
 
-        // Dirección normalizada (si hay magnitud)
-        val dirX: Float
-        val dirY: Float
-        if (effectiveDist > 0f) {
-            dirX = dx / dist
-            dirY = dy / dist
-        } else {
-            dirX = 0f; dirY = 0f
-        }
+        // Remapeo lineal: de [deadzone, 1] -> [0, 1], dirección preservada
+        val magnitude = ((normDist - STICK_DEADZONE) / (1f - STICK_DEADZONE)).coerceIn(0f, 1f)
+        // Vector normalizado con magnitud remapeada
+        val ox = (dx / dist) * magnitude
+        val oy = (dy / dist) * magnitude
 
-        // Vector con magnitud remapeada
-        val targetX = dirX * effectiveDist
-        val targetY = dirY * effectiveDist
-
-        // Smoothing (low-pass exponencial) contra el valor crudo anterior
-        val smoothedX = rawX + (targetX - rawX) * (1f - smooth)
-        val smoothedY = rawY + (targetY - rawY) * (1f - smooth)
-
-        return Triple(smoothedX, smoothedY, magnitude)
+        return Triple(ox, oy, false)
     }
 
     private fun updateLeftStick(x: Float, y: Float) {
-        val (sx, sy, mag) = processStick(x, y, leftStickCx, leftStickCy, leftStickR, leftRawX, leftRawY, STICK_SMOOTH)
-        leftRawX = sx; leftRawY = sy
+        val (ox, oy, isCenter) = processStick(x, y, leftStickCx, leftStickCy, leftStickR)
 
-        // Si magnitud ~0, forzar centro exacto
-        val fx = if (mag < 0.01f) 0f else sx
-        val fy = if (mag < 0.01f) 0f else sy
+        // Snap-to-center: si está dentro de deadzone, valor EXACTO 0
+        val fx = if (isCenter) 0f else ox
+        val fy = if (isCenter) 0f else oy
 
         leftStickX = fx; leftStickY = fy
 
-        // Convertir a unidades de 32767. CORRECCIÓN DE EJE Y:
-        // dy pantalla: abajo = +. Pero Xbox/XInput espera arriba = +.
-        // Por eso se niega: sendY = -fy
+        // Eje Y corregido: arriba = + (Xbox/XInput). dy pantalla abajo = +, se niega.
         val sendX = (fx * 32767).toInt()
         val sendY = (-fy * 32767).toInt()
 
-        // Solo enviar si cambió significativamente (reduce latencia y spam)
-        if (abs(sendX - leftSentX) > STICK_SEND_THRESHOLD || abs(sendY - leftSentY) > STICK_SEND_THRESHOLD) {
+        // Enviar si cambió, o SIEMPRE si va al centro (garantiza anti-drift)
+        val changed = abs(sendX - leftSentX) > STICK_SEND_THRESHOLD || abs(sendY - leftSentY) > STICK_SEND_THRESHOLD
+        if (changed || (sendX == 0 && sendY == 0 && (leftSentX != 0 || leftSentY != 0))) {
             leftSentX = sendX; leftSentY = sendY
             onInputEvent?.invoke(InputMessage.StickEvent("stick", "left", sendX, sendY))
         }
@@ -611,18 +583,18 @@ class ControllerView @JvmOverloads constructor(
     }
 
     private fun updateRightStick(x: Float, y: Float) {
-        val (sx, sy, mag) = processStick(x, y, rightStickCx, rightStickCy, rightStickR, rightRawX, rightRawY, STICK_SMOOTH)
-        rightRawX = sx; rightRawY = sy
+        val (ox, oy, isCenter) = processStick(x, y, rightStickCx, rightStickCy, rightStickR)
 
-        val fx = if (mag < 0.01f) 0f else sx
-        val fy = if (mag < 0.01f) 0f else sy
+        val fx = if (isCenter) 0f else ox
+        val fy = if (isCenter) 0f else oy
 
         rightStickX = fx; rightStickY = fy
 
         val sendX = (fx * 32767).toInt()
         val sendY = (-fy * 32767).toInt()
 
-        if (abs(sendX - rightSentX) > STICK_SEND_THRESHOLD || abs(sendY - rightSentY) > STICK_SEND_THRESHOLD) {
+        val changed = abs(sendX - rightSentX) > STICK_SEND_THRESHOLD || abs(sendY - rightSentY) > STICK_SEND_THRESHOLD
+        if (changed || (sendX == 0 && sendY == 0 && (rightSentX != 0 || rightSentY != 0))) {
             rightSentX = sendX; rightSentY = sendY
             onInputEvent?.invoke(InputMessage.StickEvent("stick", "right", sendX, sendY))
         }
@@ -658,9 +630,8 @@ class ControllerView @JvmOverloads constructor(
                 leftStickActive = false
                 leftStickPointerId = -1
                 leftStickX = 0f; leftStickY = 0f
-                leftRawX = 0f; leftRawY = 0f
                 leftSentX = 0; leftSentY = 0
-                // Envío inmediato del paquete neutro
+                // Envío inmediato del paquete neutro (anti-drift)
                 onInputEvent?.invoke(InputMessage.StickEvent("stick", "left", 0, 0))
                 // Reenvío de respaldo tras breve delay (anti-drift por pérdida de paquetes)
                 postDelayed({ 
@@ -671,9 +642,8 @@ class ControllerView @JvmOverloads constructor(
                 rightStickActive = false
                 rightStickPointerId = -1
                 rightStickX = 0f; rightStickY = 0f
-                rightRawX = 0f; rightRawY = 0f
                 rightSentX = 0; rightSentY = 0
-                // Envío inmediato del paquete neutro
+                // Envío inmediato del paquete neutro (anti-drift)
                 onInputEvent?.invoke(InputMessage.StickEvent("stick", "right", 0, 0))
                 // Reenvío de respaldo tras breve delay
                 postDelayed({ 
@@ -695,8 +665,6 @@ class ControllerView @JvmOverloads constructor(
         leftStickPointerId = -1; rightStickPointerId = -1
         leftStickX = 0f; leftStickY = 0f
         rightStickX = 0f; rightStickY = 0f
-        leftRawX = 0f; leftRawY = 0f
-        rightRawX = 0f; rightRawY = 0f
         leftSentX = 0; leftSentY = 0
         rightSentX = 0; rightSentY = 0
         // Envío inmediato de paquetes neutros
