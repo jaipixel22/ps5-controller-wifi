@@ -27,8 +27,10 @@ class ControllerView @JvmOverloads constructor(
     private val colorTouchpad = Color.parseColor("#151530")
     private val colorText = Color.parseColor("#888888")
     private val colorTextActive = Color.parseColor("#FFFFFF")
+    private val colorDivider = Color.parseColor("#2A2A4A")
+    private val colorZone = Color.parseColor("#333355")
 
-    // Paints
+    // Paints pre-creados (NO crear en onDraw)
     private val paintBg = Paint().apply { color = colorBg; style = Paint.Style.FILL }
     private val paintBtnText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = colorText; textAlign = Paint.Align.CENTER; textSize = 32f; isFakeBoldText = true
@@ -39,6 +41,15 @@ class ControllerView @JvmOverloads constructor(
     private val paintDpad = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorDpad; style = Paint.Style.FILL }
     private val paintTouchpad = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorTouchpad; style = Paint.Style.FILL }
     private val paintLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorText; textAlign = Paint.Align.CENTER; textSize = 18f }
+    private val paintDivider = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = colorDivider; style = Paint.Style.STROKE; strokeWidth = 2f
+    }
+    private val paintZone = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = colorZone; textAlign = Paint.Align.CENTER; textSize = 12f
+    }
+    private val paintBtnNormal = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorButton; style = Paint.Style.FILL }
+    private val paintBtnPressed = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorButtonPressed; style = Paint.Style.FILL }
+    private val paintDpadArrow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorText; style = Paint.Style.FILL }
 
     // Estado
     private val pressedButtons = mutableSetOf<String>()
@@ -46,6 +57,9 @@ class ControllerView @JvmOverloads constructor(
     private var rightStickX = 0f; private var rightStickY = 0f
     private var leftStickActive = false; private var rightStickActive = false
     private var leftStickPointerId = -1; private var rightStickPointerId = -1
+
+    // Mapeo pointer -> acción para liberar correctamente
+    private val pointerActions = mutableMapOf<Int, String>()
 
     // Geometría
     private var w = 0f; private var h = 0f
@@ -77,64 +91,62 @@ class ControllerView @JvmOverloads constructor(
         val halfW = w / 2f
         val cx = w / 2f
         val cy = h / 2f
-        val unit = minOf(w, h) * 0.065f
+        // Usar la dimensión menor para escala, pero con límite superior
+        val unit = minOf(halfW, h) * 0.06f
 
-        // Divisor visual de mitades
-        val dividerX = cx
-
-        // === MITAD IZQUIERDA (L1/L2/L3, Stick Izq, D-Pad) ===
+        // === MITAD IZQUIERDA ===
         // L1 - esquina superior izquierda
-        val shoulderW = halfW * 0.45f
-        val shoulderH = h * 0.10f
-        val shoulderY = h * 0.03f
-        val shoulderGap = h * 0.02f
+        val shoulderW = halfW * 0.40f
+        val shoulderH = h * 0.09f
+        val shoulderY = h * 0.04f
+        val shoulderGap = h * 0.015f
 
-        l1Rect = RectF(halfW * 0.05f, shoulderY, halfW * 0.05f + shoulderW, shoulderY + shoulderH)
-        l2Rect = RectF(l1Rect.left, l1Rect.bottom + shoulderGap, l1Rect.right, l1Rect.bottom + shoulderGap + shoulderH * 1.3f)
+        l1Rect = RectF(halfW * 0.06f, shoulderY, halfW * 0.06f + shoulderW, shoulderY + shoulderH)
+        l2Rect = RectF(l1Rect.left, l1Rect.bottom + shoulderGap, l1Rect.right, l1Rect.bottom + shoulderGap + shoulderH * 1.2f)
 
-        // Stick Izquierdo - centro-izquierda, zona media
-        leftStickR = unit * 3.2f
-        leftStickCx = halfW * 0.30f
-        leftStickCy = cy + h * 0.05f
+        // Stick Izquierdo - zona inferior-media izquierda
+        leftStickR = unit * 3.0f
+        leftStickCx = halfW * 0.28f
+        leftStickCy = cy + h * 0.10f
 
         // L3 - debajo del stick izquierdo
-        val stickBtnW = unit * 2.4f
-        val stickBtnH = unit * 1.2f
+        val stickBtnW = unit * 2.2f
+        val stickBtnH = unit * 1.0f
         l3Rect = RectF(
             leftStickCx - stickBtnW / 2f,
-            leftStickCy + leftStickR + unit * 0.4f,
+            leftStickCy + leftStickR + unit * 0.5f,
             leftStickCx + stickBtnW / 2f,
-            leftStickCy + leftStickR + unit * 0.4f + stickBtnH
+            leftStickCy + leftStickR + unit * 0.5f + stickBtnH
         )
 
-        // D-Pad - zona superior-media izquierda, entre L2 y stick
-        dpadSize = unit * 3.8f
-        dpadCx = halfW * 0.70f
-        dpadCy = cy - h * 0.02f
+        // D-Pad - zona media izquierda (encima del stick)
+        dpadSize = unit * 3.5f
+        dpadCx = halfW * 0.55f
+        dpadCy = cy - h * 0.05f
 
-        // === MITAD DERECHA (R1/R2/R3, Stick Der, △○✕□) ===
+        // === MITAD DERECHA ===
         // R1 - esquina superior derecha
-        r1Rect = RectF(w - halfW * 0.05f - shoulderW, shoulderY, w - halfW * 0.05f, shoulderY + shoulderH)
-        r2Rect = RectF(r1Rect.left, r1Rect.bottom + shoulderGap, r1Rect.right, r1Rect.bottom + shoulderGap + shoulderH * 1.3f)
+        r1Rect = RectF(w - halfW * 0.06f - shoulderW, shoulderY, w - halfW * 0.06f, shoulderY + shoulderH)
+        r2Rect = RectF(r1Rect.left, r1Rect.bottom + shoulderGap, r1Rect.right, r1Rect.bottom + shoulderGap + shoulderH * 1.2f)
 
-        // Stick Derecho - centro-derecha, zona media
-        rightStickR = unit * 3.2f
-        rightStickCx = w - halfW * 0.30f
-        rightStickCy = cy + h * 0.05f
+        // Stick Derecho - zona inferior-media derecha
+        rightStickR = unit * 3.0f
+        rightStickCx = w - halfW * 0.28f
+        rightStickCy = cy + h * 0.10f
 
         // R3 - debajo del stick derecho
         r3Rect = RectF(
             rightStickCx - stickBtnW / 2f,
-            rightStickCy + rightStickR + unit * 0.4f,
+            rightStickCy + rightStickR + unit * 0.5f,
             rightStickCx + stickBtnW / 2f,
-            rightStickCy + rightStickR + unit * 0.4f + stickBtnH
+            rightStickCy + rightStickR + unit * 0.5f + stickBtnH
         )
 
-        // Botones de Cara (△ ○ ✕ □) - zona superior derecha, en cruz
-        faceBtnR = unit * 1.6f
+        // Botones de Cara (△ ○ ✕ □) - zona superior derecha en cruz
+        faceBtnR = unit * 1.5f
         val faceCx = w - halfW * 0.28f
-        val faceCy = cy - h * 0.15f
-        val faceSpread = unit * 2.4f
+        val faceCy = cy - h * 0.18f
+        val faceSpread = unit * 2.6f
 
         btnTriangleCx = faceCx
         btnTriangleCy = faceCy - faceSpread
@@ -145,43 +157,30 @@ class ControllerView @JvmOverloads constructor(
         btnSquareCx = faceCx - faceSpread
         btnSquareCy = faceCy
 
-        // === CENTRO (Touchpad + Share + Options + PS) ===
-        // Touchpad - franja central delgada
-        val tpW = halfW * 0.35f
-        val tpH = h * 0.14f
+        // === CENTRO ===
+        val tpW = halfW * 0.30f
+        val tpH = h * 0.12f
         touchpadRect = RectF(cx - tpW / 2f, cy - tpH / 2f, cx + tpW / 2f, cy + tpH / 2f)
 
-        // Botones pequeños - lado izquierdo del touchpad
-        smallBtnR = unit * 1.0f
-        shareCx = touchpadRect.left - unit * 1.6f
-        shareCy = cy - unit * 0.3f
-        optionsCx = touchpadRect.right + unit * 1.6f
-        optionsCy = cy - unit * 0.3f
+        smallBtnR = unit * 0.9f
+        shareCx = touchpadRect.left - unit * 2.0f
+        shareCy = cy
+        optionsCx = touchpadRect.right + unit * 2.0f
+        optionsCy = cy
         psCx = cx
-        psCy = touchpadRect.bottom + unit * 1.8f
+        psCy = touchpadRect.bottom + unit * 2.0f
 
-        // Guardar referencia al divisor para dibujarlo
-        this.dividerX = dividerX
+        this.dividerX = cx
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         canvas.drawRect(0f, 0f, w, h, paintBg)
 
-        // Dibujar divisor de mitades
-        val paintDivider = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#2A2A4A")
-            style = Paint.Style.STROKE
-            strokeWidth = 2f
-        }
+        // Divisor central
         canvas.drawLine(dividerX, 0f, dividerX, h, paintDivider)
 
         // Etiquetas de zona
-        val paintZone = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#333355")
-            textAlign = Paint.Align.CENTER
-            textSize = 12f
-        }
         canvas.drawText("IZQUIERDA", w * 0.25f, 16f, paintZone)
         canvas.drawText("DERECHA", w * 0.75f, 16f, paintZone)
 
@@ -209,16 +208,17 @@ class ControllerView @JvmOverloads constructor(
 
     private fun drawDpad(canvas: Canvas) {
         val half = dpadSize / 2f
-        val arm = dpadSize * 0.35f
-        canvas.drawRoundRect(dpadCx - half, dpadCy - half, dpadCx + half, dpadCy + half, dpadSize * 0.15f, dpadSize * 0.15f, paintDpad)
-        val ap = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if ("dpad_up" in pressedButtons) colorDpadPressed else colorText; style = Paint.Style.FILL }
-        drawTriangle(canvas, dpadCx, dpadCy - half * 0.6f, arm * 0.5f, 0f, ap)
-        ap.color = if ("dpad_down" in pressedButtons) colorDpadPressed else colorText
-        drawTriangle(canvas, dpadCx, dpadCy + half * 0.6f, arm * 0.5f, 180f, ap)
-        ap.color = if ("dpad_left" in pressedButtons) colorDpadPressed else colorText
-        drawTriangle(canvas, dpadCx - half * 0.6f, dpadCy, arm * 0.5f, 270f, ap)
-        ap.color = if ("dpad_right" in pressedButtons) colorDpadPressed else colorText
-        drawTriangle(canvas, dpadCx + half * 0.6f, dpadCy, arm * 0.5f, 90f, ap)
+        val arm = dpadSize * 0.30f
+        canvas.drawRoundRect(dpadCx - half, dpadCy - half, dpadCx + half, dpadCy + half, dpadSize * 0.12f, dpadSize * 0.12f, paintDpad)
+
+        paintDpadArrow.color = if ("dpad_up" in pressedButtons) colorDpadPressed else colorText
+        drawTriangle(canvas, dpadCx, dpadCy - half * 0.55f, arm * 0.5f, 0f, paintDpadArrow)
+        paintDpadArrow.color = if ("dpad_down" in pressedButtons) colorDpadPressed else colorText
+        drawTriangle(canvas, dpadCx, dpadCy + half * 0.55f, arm * 0.5f, 180f, paintDpadArrow)
+        paintDpadArrow.color = if ("dpad_left" in pressedButtons) colorDpadPressed else colorText
+        drawTriangle(canvas, dpadCx - half * 0.55f, dpadCy, arm * 0.5f, 270f, paintDpadArrow)
+        paintDpadArrow.color = if ("dpad_right" in pressedButtons) colorDpadPressed else colorText
+        drawTriangle(canvas, dpadCx + half * 0.55f, dpadCy, arm * 0.5f, 90f, paintDpadArrow)
     }
 
     private fun drawSticks(canvas: Canvas) {
@@ -228,7 +228,7 @@ class ControllerView @JvmOverloads constructor(
         val lx = leftStickCx + leftStickX * leftStickR * 0.5f
         val ly = leftStickCy + leftStickY * leftStickR * 0.5f
         paintStickInner.color = if (leftStickActive) colorStickActive else colorStickRing
-        canvas.drawCircle(lx, ly, leftStickR * 0.4f, paintStickInner)
+        canvas.drawCircle(lx, ly, leftStickR * 0.35f, paintStickInner)
 
         // Right stick
         canvas.drawCircle(rightStickCx, rightStickCy, rightStickR, paintStickOuter)
@@ -236,7 +236,7 @@ class ControllerView @JvmOverloads constructor(
         val rx = rightStickCx + rightStickX * rightStickR * 0.5f
         val ry = rightStickCy + rightStickY * rightStickR * 0.5f
         paintStickInner.color = if (rightStickActive) colorStickActive else colorStickRing
-        canvas.drawCircle(rx, ry, rightStickR * 0.4f, paintStickInner)
+        canvas.drawCircle(rx, ry, rightStickR * 0.35f, paintStickInner)
 
         // L3/R3
         drawRoundedBtn(canvas, l3Rect, "L3", "l3" in pressedButtons)
@@ -244,26 +244,24 @@ class ControllerView @JvmOverloads constructor(
     }
 
     private fun drawTouchpad(canvas: Canvas) {
-        canvas.drawRoundRect(touchpadRect, 20f, 20f, paintTouchpad)
+        canvas.drawRoundRect(touchpadRect, 16f, 16f, paintTouchpad)
         canvas.drawText("Touchpad", touchpadRect.centerX(), touchpadRect.centerY() + 6f, paintLabel)
     }
 
     private fun drawSmallButtons(canvas: Canvas) {
         drawCircleBtn(canvas, shareCx, shareCy, smallBtnR, "⧉", "share" in pressedButtons)
         drawCircleBtn(canvas, optionsCx, optionsCy, smallBtnR, "☰", "options" in pressedButtons)
-        drawCircleBtn(canvas, psCx, psCy, smallBtnR * 1.3f, "PS", "ps" in pressedButtons)
+        drawCircleBtn(canvas, psCx, psCy, smallBtnR * 1.2f, "PS", "ps" in pressedButtons)
     }
 
     private fun drawRoundedBtn(canvas: Canvas, rect: RectF, label: String, pressed: Boolean) {
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (pressed) colorButtonPressed else colorButton; style = Paint.Style.FILL }
-        canvas.drawRoundRect(rect, 16f, 16f, p)
+        canvas.drawRoundRect(rect, 14f, 14f, if (pressed) paintBtnPressed else paintBtnNormal)
         paintBtnText.color = if (pressed) colorTextActive else colorText
         canvas.drawText(label, rect.centerX(), rect.centerY() + paintBtnText.textSize / 3f, paintBtnText)
     }
 
     private fun drawCircleBtn(canvas: Canvas, cx: Float, cy: Float, r: Float, label: String, pressed: Boolean) {
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (pressed) colorButtonPressed else colorButton; style = Paint.Style.FILL }
-        canvas.drawCircle(cx, cy, r, p)
+        canvas.drawCircle(cx, cy, r, if (pressed) paintBtnPressed else paintBtnNormal)
         paintBtnText.color = if (pressed) colorTextActive else colorText
         canvas.drawText(label, cx, cy + paintBtnText.textSize / 3f, paintBtnText)
     }
@@ -271,7 +269,7 @@ class ControllerView @JvmOverloads constructor(
     private fun drawTriangle(canvas: Canvas, cx: Float, cy: Float, size: Float, rotation: Float, paint: Paint) {
         canvas.save()
         canvas.rotate(rotation, cx, cy)
-        val path = android.graphics.Path()
+        val path = Path()
         path.moveTo(cx, cy - size)
         path.lineTo(cx - size * 0.866f, cy + size * 0.5f)
         path.lineTo(cx + size * 0.866f, cy + size * 0.5f)
@@ -282,65 +280,72 @@ class ControllerView @JvmOverloads constructor(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> handleTouch(event, true)
+            MotionEvent.ACTION_DOWN -> handleTouch(event, true, 0)
             MotionEvent.ACTION_POINTER_DOWN -> handleTouch(event, true, event.actionIndex)
             MotionEvent.ACTION_MOVE -> handleMove(event)
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> handleTouch(event, false)
+            MotionEvent.ACTION_UP -> handleTouch(event, false, event.actionIndex)
             MotionEvent.ACTION_POINTER_UP -> handleTouch(event, false, event.actionIndex)
+            MotionEvent.ACTION_CANCEL -> releaseAll()
         }
         return true
     }
 
-    private fun handleTouch(event: MotionEvent, isDown: Boolean, index: Int = 0) {
+    private fun handleTouch(event: MotionEvent, isDown: Boolean, index: Int) {
         val x = event.getX(index)
         val y = event.getY(index)
         val id = event.getPointerId(index)
 
-        // === STICKS (verificar ANTES que otros elementos, con detección precisa) ===
-        val leftDist = hypot(x - leftStickCx, y - leftStickCy)
-        val rightDist = hypot(x - rightStickCx, y - rightStickCy)
-
-        // Solo activar el stick si estamos realmente cerca (no 1.3x)
-        if (leftDist < leftStickR * 1.1f && leftDist <= rightDist) {
-            if (isDown) {
-                leftStickActive = true
-                leftStickPointerId = id
-                updateLeftStick(x, y)
+        if (!isDown) {
+            // Liberar: buscar qué acción tenía este pointer
+            val action = pointerActions[id]
+            if (action != null) {
+                releaseAction(action, id)
             }
             return
         }
+
+        // === STICKS ===
+        val leftDist = hypot(x - leftStickCx, y - leftStickCy)
+        val rightDist = hypot(x - rightStickCx, y - rightStickCy)
+
+        if (leftDist < leftStickR * 1.1f && leftDist <= rightDist) {
+            leftStickActive = true
+            leftStickPointerId = id
+            pointerActions[id] = "stick_left"
+            updateLeftStick(x, y)
+            return
+        }
         if (rightDist < rightStickR * 1.1f && rightDist < leftDist) {
-            if (isDown) {
-                rightStickActive = true
-                rightStickPointerId = id
-                updateRightStick(x, y)
-            }
+            rightStickActive = true
+            rightStickPointerId = id
+            pointerActions[id] = "stick_right"
+            updateRightStick(x, y)
             return
         }
 
         // === BOTONES DE CARA ===
-        if (checkCircle(x, y, btnTriangleCx, btnTriangleCy, faceBtnR)) { toggleButton("triangle", isDown); return }
-        if (checkCircle(x, y, btnCircleCx, btnCircleCy, faceBtnR)) { toggleButton("circle", isDown); return }
-        if (checkCircle(x, y, btnCrossCx, btnCrossCy, faceBtnR)) { toggleButton("cross", isDown); return }
-        if (checkCircle(x, y, btnSquareCx, btnSquareCy, faceBtnR)) { toggleButton("square", isDown); return }
+        if (checkCircle(x, y, btnTriangleCx, btnTriangleCy, faceBtnR)) { pressButton("triangle", id); return }
+        if (checkCircle(x, y, btnCircleCx, btnCircleCy, faceBtnR)) { pressButton("circle", id); return }
+        if (checkCircle(x, y, btnCrossCx, btnCrossCy, faceBtnR)) { pressButton("cross", id); return }
+        if (checkCircle(x, y, btnSquareCx, btnSquareCy, faceBtnR)) { pressButton("square", id); return }
 
         // === D-PAD ===
-        if (checkDpad(x, y)) { handleDpadTouch(x, y, isDown); return }
+        if (checkDpad(x, y)) { pressDpad(x, y, id); return }
 
         // === HOMBROS ===
-        if (l1Rect.contains(x, y)) { toggleButton("l1", isDown); return }
-        if (r1Rect.contains(x, y)) { toggleButton("r1", isDown); return }
-        if (l2Rect.contains(x, y)) { toggleButton("l2", isDown); return }
-        if (r2Rect.contains(x, y)) { toggleButton("r2", isDown); return }
+        if (l1Rect.contains(x, y)) { pressButton("l1", id); return }
+        if (r1Rect.contains(x, y)) { pressButton("r1", id); return }
+        if (l2Rect.contains(x, y)) { pressButton("l2", id); return }
+        if (r2Rect.contains(x, y)) { pressButton("r2", id); return }
 
         // === L3/R3 ===
-        if (l3Rect.contains(x, y)) { toggleButton("l3", isDown); return }
-        if (r3Rect.contains(x, y)) { toggleButton("r3", isDown); return }
+        if (l3Rect.contains(x, y)) { pressButton("l3", id); return }
+        if (r3Rect.contains(x, y)) { pressButton("r3", id); return }
 
         // === BOTONES PEQUEÑOS ===
-        if (checkCircle(x, y, shareCx, shareCy, smallBtnR)) { toggleButton("share", isDown); return }
-        if (checkCircle(x, y, optionsCx, optionsCy, smallBtnR)) { toggleButton("options", isDown); return }
-        if (checkCircle(x, y, psCx, psCy, smallBtnR * 1.3f)) { toggleButton("ps", isDown); return }
+        if (checkCircle(x, y, shareCx, shareCy, smallBtnR)) { pressButton("share", id); return }
+        if (checkCircle(x, y, optionsCx, optionsCy, smallBtnR)) { pressButton("options", id); return }
+        if (checkCircle(x, y, psCx, psCy, smallBtnR * 1.2f)) { pressButton("ps", id); return }
     }
 
     private fun handleMove(event: MotionEvent) {
@@ -387,18 +392,59 @@ class ControllerView @JvmOverloads constructor(
         invalidate()
     }
 
-    private fun handleDpadTouch(x: Float, y: Float, isDown: Boolean) {
+    private fun pressButton(name: String, pointerId: Int) {
+        pointerActions[pointerId] = name
+        toggleButton(name, true)
+    }
+
+    private fun pressDpad(x: Float, y: Float, pointerId: Int) {
         val dx = x - dpadCx
         val dy = y - dpadCy
         val absDx = abs(dx)
         val absDy = abs(dy)
 
         val dir: String? = when {
-            absDy > absDx && absDy > dpadSize * 0.15f -> if (dy < 0) "dpad_up" else "dpad_down"
-            absDx > absDy && absDx > dpadSize * 0.15f -> if (dx < 0) "dpad_left" else "dpad_right"
+            absDy > absDx && absDy > dpadSize * 0.12f -> if (dy < 0) "dpad_up" else "dpad_down"
+            absDx > absDy && absDx > dpadSize * 0.12f -> if (dx < 0) "dpad_left" else "dpad_right"
             else -> null
         }
-        dir?.let { toggleButton(it, isDown) }
+        dir?.let {
+            pointerActions[pointerId] = it
+            toggleButton(it, true)
+        }
+    }
+
+    private fun releaseAction(action: String, pointerId: Int) {
+        pointerActions.remove(pointerId)
+        when (action) {
+            "stick_left" -> {
+                leftStickActive = false
+                leftStickPointerId = -1
+                leftStickX = 0f; leftStickY = 0f
+                onInputEvent?.invoke(InputMessage.StickEvent("stick", "left", 0, 0))
+            }
+            "stick_right" -> {
+                rightStickActive = false
+                rightStickPointerId = -1
+                rightStickX = 0f; rightStickY = 0f
+                onInputEvent?.invoke(InputMessage.StickEvent("stick", "right", 0, 0))
+            }
+            else -> toggleButton(action, false)
+        }
+        invalidate()
+    }
+
+    private fun releaseAll() {
+        pointerActions.clear()
+        for (btn in pressedButtons.toList()) {
+            onInputEvent?.invoke(InputMessage.ButtonEvent("button", btn, false))
+        }
+        pressedButtons.clear()
+        leftStickActive = false; rightStickActive = false
+        leftStickPointerId = -1; rightStickPointerId = -1
+        leftStickX = 0f; leftStickY = 0f
+        rightStickX = 0f; rightStickY = 0f
+        invalidate()
     }
 
     private fun toggleButton(name: String, pressed: Boolean) {
