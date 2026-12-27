@@ -93,59 +93,62 @@ class ControllerView @JvmOverloads constructor(
     }
 
     private fun computeLayout() {
-        val cy = h / 2f
-        val unit = minOf(w, h) * 0.052f
+        // === GATILLOS SUPERIORES (RT, RB) - esquina superior izquierda ===
+        // left: 1%–13%, top: 2%–34%, dos bloques altos verticales juntos
+        val trigBlockW = w * 0.06f  // cada bloque ~6% de ancho
+        val trigBlockH = h * 0.32f  // ~32% de alto (2% a 34%)
+        val trigTop = h * 0.02f
+        val trigLeft = w * 0.01f
 
-        // === GATILLOS - dos columnas separadas por esquina ===
-        val trigW = unit * 3.0f
-        val trigH = unit * 3.0f
-        val trigGap = unit * 0.8f
-        val edgeMargin = w * 0.02f
+        rtRect = RectF(trigLeft, trigTop, trigLeft + trigBlockW, trigTop + trigBlockH)
+        rbRect = RectF(trigLeft + trigBlockW + w * 0.005f, trigTop, trigLeft + trigBlockW * 2 + w * 0.005f, trigTop + trigBlockH)
 
-        // Arriba-izquierda: RT y RB lado a lado
-        rtRect = RectF(edgeMargin, h * 0.04f, edgeMargin + trigW, h * 0.04f + trigH)
-        rbRect = RectF(rtRect.right + trigGap, h * 0.04f, rtRect.right + trigGap + trigW, h * 0.04f + trigH)
+        // === GATILLOS INFERIORES (LT, LB) - esquina inferior izquierda ===
+        // left: 1%–13%, bottom: 2%–34% (espejo de superiores)
+        val trigBottom = h * 0.98f
+        ltRect = RectF(trigLeft, trigBottom - trigBlockH, trigLeft + trigBlockW, trigBottom)
+        lbRect = RectF(trigLeft + trigBlockW + w * 0.005f, trigBottom - trigBlockH, trigLeft + trigBlockW * 2 + w * 0.005f, trigBottom)
 
-        // Abajo-izquierda: LT y LB lado a lado
-        ltRect = RectF(edgeMargin, h * 0.96f - trigH, edgeMargin + trigW, h * 0.96f)
-        lbRect = RectF(ltRect.right + trigGap, h * 0.96f - trigH, ltRect.right + trigGap + trigW, h * 0.96f)
-
-        // === ABXY - rombo centro-izquierda, con espacio entre círculos ===
-        abxyR = unit * 1.7f
-        val abxyCx = w * 0.30f
-        val abxyCy = cy
-        val abxySpread = unit * 2.6f  // separación centro a centro > 2*r para que no se toquen
+        // === ROMBO ABXY - desplazado arriba-izquierda ===
+        // centerX: 25%, centerY: 36%, más compacto
+        abxyR = minOf(w, h) * 0.045f
+        val abxyCx = w * 0.25f
+        val abxyCy = h * 0.36f
+        val abxySpread = minOf(w, h) * 0.065f  // separación compacta
 
         yCx = abxyCx - abxySpread; yCy = abxyCy          // izquierda - amarillo
         bCx = abxyCx; bCy = abxyCy - abxySpread           // arriba - rojo
         aCx = abxyCx + abxySpread; aCy = abxyCy           // derecha - verde
         xCx = abxyCx; xCy = abxyCy + abxySpread           // abajo - azul
 
-        // === STICKS ===
-        // Right stick - arriba-derecha
-        rightStickR = unit * 3.6f
-        rightStickCx = w * 0.78f
-        rightStickCy = h * 0.32f
-
-        // Left stick - centro-abajo
-        leftStickR = unit * 3.6f
-        leftStickCx = w * 0.55f
+        // === STICK L - abajo a la izquierda-centro ===
+        // centerX: 34%, centerY: 74%
+        leftStickR = minOf(w, h) * 0.09f
+        leftStickCx = w * 0.34f
         leftStickCy = h * 0.74f
 
-        // === SISTEMA - cápsulas en borde derecho ===
-        val sysW = unit * 4.2f
-        val sysH = unit * 1.8f
-        val sysX = w - edgeMargin - sysW
-        val sysGap = unit * 1.2f
-        val sysStartY = h * 0.38f
+        // === STICK R - arriba a la derecha ===
+        // centerX: 68%, centerY: 30%
+        rightStickR = minOf(w, h) * 0.09f
+        rightStickCx = w * 0.68f
+        rightStickCy = h * 0.30f
 
-        startRect = RectF(sysX, sysStartY, sysX + sysW, sysStartY + sysH)
-        selectRect = RectF(sysX, startRect.bottom + sysGap, sysX + sysW, startRect.bottom + sysGap + sysH)
+        // === START / SELECT - borde derecho media-baja ===
+        // right: 1.5%, top: 52%–74%, dos cápsulas apiladas y estrechas
+        val sysW = w * 0.035f  // más estrechas
+        val sysH = h * 0.10f
+        val sysX = w * 0.985f - sysW  // right: 1.5%
+        val sysTop1 = h * 0.52f
+        val sysTop2 = sysTop1 + sysH + h * 0.01f  // gap de 1%
+
+        startRect = RectF(sysX, sysTop1, sysX + sysW, sysTop1 + sysH)
+        selectRect = RectF(sysX, sysTop2, sysX + sysW, sysTop2 + sysH)
 
         // === D-PAD - esquina inferior derecha ===
-        dpadSize = unit * 4.2f
-        dpadCx = w * 0.85f
-        dpadCy = h * 0.80f
+        // right: 3%, bottom: 4%
+        dpadSize = minOf(w, h) * 0.18f
+        dpadCx = w * 0.97f - dpadSize / 2f  // right: 3%
+        dpadCy = h * 0.96f - dpadSize / 2f   // bottom: 4%
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -168,14 +171,18 @@ class ControllerView @JvmOverloads constructor(
     }
 
     private fun drawTrigger(canvas: Canvas, rect: RectF, label: String, pressed: Boolean) {
-        canvas.drawRoundRect(rect, 16f, 16f, if (pressed) paintTriggerPressed else paintTrigger)
+        canvas.drawRoundRect(rect, 20f, 20f, if (pressed) paintTriggerPressed else paintTrigger)
+        // Rotar etiqueta 90° antihorario
+        canvas.save()
+        canvas.rotate(-90f, rect.centerX(), rect.centerY())
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = colorTriggerText
             textAlign = Paint.Align.CENTER
-            textSize = 22f
+            textSize = minOf(rect.width(), rect.height()) * 0.35f
             isFakeBoldText = true
         }
         canvas.drawText(label, rect.centerX(), rect.centerY() + p.textSize / 3f, p)
+        canvas.restore()
     }
 
     // --- ABXY ---
@@ -193,14 +200,17 @@ class ControllerView @JvmOverloads constructor(
         }
         canvas.drawCircle(cx, cy, abxyR, fill)
         canvas.drawCircle(cx, cy, abxyR, paintABXYBorder)
-        // Letra grande y legible en negro
+        // Letra rotada 90° antihorario
+        canvas.save()
+        canvas.rotate(-90f, cx, cy)
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = colorABXYText
             textAlign = Paint.Align.CENTER
-            textSize = abxyR * 0.95f
+            textSize = abxyR * 1.1f
             isFakeBoldText = true
         }
         canvas.drawText(label, cx, cy + p.textSize / 3f, p)
+        canvas.restore()
     }
 
     private val paintABXYBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -228,14 +238,17 @@ class ControllerView @JvmOverloads constructor(
         val nx = cx + sx * r * 0.5f
         val ny = cy + sy * r * 0.5f
         canvas.drawCircle(nx, ny, innerR, if (active) paintStickCoreActive else paintStickCore)
-        // Letra centrada DENTRO del núcleo gris
+        // Letra pequeña rotada 90° dentro del núcleo
+        canvas.save()
+        canvas.rotate(-90f, nx, ny)
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = colorStickLabel
             textAlign = Paint.Align.CENTER
-            textSize = innerR * 1.1f
+            textSize = innerR * 0.8f
             isFakeBoldText = true
         }
         canvas.drawText(label, nx, ny + p.textSize / 3f, p)
+        canvas.restore()
     }
 
     // --- SISTEMA (cápsulas/píldoras) ---
@@ -247,13 +260,17 @@ class ControllerView @JvmOverloads constructor(
     private fun drawCapsule(canvas: Canvas, rect: RectF, label: String, pressed: Boolean) {
         val radius = rect.height() / 2f
         canvas.drawRoundRect(rect, radius, radius, if (pressed) paintSystemPressed else paintSystem)
+        // Texto rotado 90° antihorario
+        canvas.save()
+        canvas.rotate(-90f, rect.centerX(), rect.centerY())
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = colorSystemText
             textAlign = Paint.Align.CENTER
-            textSize = rect.height() * 0.42f
+            textSize = rect.width() * 0.55f
             isFakeBoldText = true
         }
         canvas.drawText(label, rect.centerX(), rect.centerY() + p.textSize / 3f, p)
+        canvas.restore()
     }
 
     // --- D-PAD ---
@@ -366,10 +383,9 @@ class ControllerView @JvmOverloads constructor(
     }
 
     private fun updateRightStick(x: Float, y: Float) {
-        // Landscape directo: sin rotación. dx derecho = +, dy abajo = +
-        // El servidor espera arriba = +1 (estándar Xbox), así que invertimos dy
+        // Ejes normales: dx derecho = +, dy abajo = + (sin inversión)
         val dx = x - rightStickCx
-        val dy = -(y - rightStickCy)
+        val dy = y - rightStickCy
         val dist = hypot(dx, dy)
         val maxDist = rightStickR
 
@@ -386,7 +402,7 @@ class ControllerView @JvmOverloads constructor(
 
     private fun updateLeftStick(x: Float, y: Float) {
         val dx = x - leftStickCx
-        val dy = -(y - leftStickCy)
+        val dy = y - leftStickCy
         val dist = hypot(dx, dy)
         val maxDist = leftStickR
 
