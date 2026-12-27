@@ -113,11 +113,11 @@ class ControllerView @JvmOverloads constructor(
         rtRect = RectF(w - edgeX - trigW, trigTop, w - edgeX, trigTop + trigH)
         rbRect = RectF(rtRect.left - trigGap - trigW, trigTop, rtRect.left - trigGap, trigTop + trigH)
 
-        // === ABXY - rombo zona derecha-alta ===
-        abxyR = m * 0.042f
+        // === ABXY - rombo zona derecha-alta (escalado 1.25x) ===
+        abxyR = m * 0.052f  // 0.042 * 1.25
         val abxyCx = w * 0.78f
         val abxyCy = h * 0.45f
-        val abxySpread = m * 0.062f
+        val abxySpread = m * 0.078f  // 0.062 * 1.25
 
         yCx = abxyCx - abxySpread; yCy = abxyCy
         bCx = abxyCx; bCy = abxyCy - abxySpread
@@ -129,8 +129,8 @@ class ControllerView @JvmOverloads constructor(
         leftStickCx = w * 0.20f
         leftStickCy = h * 0.72f
 
-        // === D-PAD - a la derecha del stick L ===
-        dpadSize = m * 0.17f
+        // === D-PAD - a la derecha del stick L (escalado 1.25x) ===
+        dpadSize = m * 0.212f  // 0.17 * 1.25
         dpadCx = w * 0.44f
         dpadCy = h * 0.72f
 
@@ -365,20 +365,25 @@ class ControllerView @JvmOverloads constructor(
         }
     }
 
+    // Deadzone radial para ambos sticks
+    private val STICK_DEADZONE = 0.10f
+
     private fun updateLeftStick(x: Float, y: Float) {
-        // Pantalla 0°: dx derecho = +, dy abajo = +
-        // Envío al PC: sendX = dx/maxR, sendY = -dy/maxR (arriba = +1, abajo = -1)
         val dx = x - leftStickCx
         val dy = y - leftStickCy
         val dist = hypot(dx, dy)
         val maxDist = leftStickR
 
-        var nx: Float; var ny: Float
-        if (dist > maxDist) {
-            nx = dx / maxDist; ny = dy / maxDist
-        } else {
-            nx = dx / maxDist; ny = dy / maxDist
+        // Deadzone: si dist < deadzone * maxDist, enviar 0,0
+        if (dist < STICK_DEADZONE * maxDist) {
+            leftStickX = 0f; leftStickY = 0f
+            onInputEvent?.invoke(InputMessage.StickEvent("stick", "left", 0, 0))
+            invalidate()
+            return
         }
+
+        var nx = dx / maxDist
+        var ny = dy / maxDist
         // Clamp a [-1, 1]
         nx = nx.coerceIn(-1f, 1f)
         ny = ny.coerceIn(-1f, 1f)
@@ -394,12 +399,15 @@ class ControllerView @JvmOverloads constructor(
         val dist = hypot(dx, dy)
         val maxDist = rightStickR
 
-        var nx: Float; var ny: Float
-        if (dist > maxDist) {
-            nx = dx / maxDist; ny = dy / maxDist
-        } else {
-            nx = dx / maxDist; ny = dy / maxDist
+        if (dist < STICK_DEADZONE * maxDist) {
+            rightStickX = 0f; rightStickY = 0f
+            onInputEvent?.invoke(InputMessage.StickEvent("stick", "right", 0, 0))
+            invalidate()
+            return
         }
+
+        var nx = dx / maxDist
+        var ny = dy / maxDist
         nx = nx.coerceIn(-1f, 1f)
         ny = ny.coerceIn(-1f, 1f)
 
