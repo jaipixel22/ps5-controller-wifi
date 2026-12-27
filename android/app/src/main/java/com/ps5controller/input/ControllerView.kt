@@ -113,16 +113,17 @@ class ControllerView @JvmOverloads constructor(
         rtRect = RectF(w - edgeX - trigW, trigTop, w - edgeX, trigTop + trigH)
         rbRect = RectF(rtRect.left - trigGap - trigW, trigTop, rtRect.left - trigGap, trigTop + trigH)
 
-        // === ABXY - rombo zona derecha-alta (escalado 1.25x) ===
-        abxyR = m * 0.052f  // 0.042 * 1.25
+        // === ABXY - rombo Xbox (Y arriba, B derecha, A abajo, X izquierda) ===
+        abxyR = m * 0.052f  // escalado 1.25x
         val abxyCx = w * 0.78f
         val abxyCy = h * 0.45f
-        val abxySpread = m * 0.078f  // 0.062 * 1.25
+        val abxySpread = m * 0.078f  // escalado 1.25x
 
-        yCx = abxyCx - abxySpread; yCy = abxyCy
-        bCx = abxyCx; bCy = abxyCy - abxySpread
-        aCx = abxyCx + abxySpread; aCy = abxyCy
-        xCx = abxyCx; xCy = abxyCy + abxySpread
+        // Formato Xbox: Y arriba, B derecha, A abajo, X izquierda
+        yCx = abxyCx; yCy = abxyCy - abxySpread  // arriba - amarillo
+        bCx = abxyCx + abxySpread; bCy = abxyCy   // derecha - rojo
+        aCx = abxyCx; aCy = abxyCy + abxySpread   // abajo - verde
+        xCx = abxyCx - abxySpread; xCy = abxyCy   // izquierda - azul
 
         // === STICK L - mitad inferior izquierda ===
         leftStickR = m * 0.10f
@@ -200,12 +201,12 @@ class ControllerView @JvmOverloads constructor(
         canvas.drawText(label, rect.centerX(), rect.centerY() + p.textSize / 3f, p)
     }
 
-    // --- ABXY ---
+    // --- ABXY (formato Xbox: Y arriba, B derecha, A abajo, X izquierda) ---
     private fun drawABXY(canvas: Canvas) {
-        drawABXYBtn(canvas, yCx, yCy, colorABXY_Y, "Y", "y" in pressedButtons)
-        drawABXYBtn(canvas, bCx, bCy, colorABXY_B, "B", "b" in pressedButtons)
-        drawABXYBtn(canvas, aCx, aCy, colorABXY_A, "A", "a" in pressedButtons)
-        drawABXYBtn(canvas, xCx, xCy, colorABXY_X, "X", "x" in pressedButtons)
+        drawABXYBtn(canvas, yCx, yCy, colorABXY_Y, "Y", "y" in pressedButtons)  // arriba
+        drawABXYBtn(canvas, bCx, bCy, colorABXY_B, "B", "b" in pressedButtons)  // derecha
+        drawABXYBtn(canvas, aCx, aCy, colorABXY_A, "A", "a" in pressedButtons)  // abajo
+        drawABXYBtn(canvas, xCx, xCy, colorABXY_X, "X", "x" in pressedButtons)  // izquierda
     }
 
     private fun drawABXYBtn(canvas: Canvas, cx: Float, cy: Float, btnColor: Int, label: String, pressed: Boolean) {
@@ -445,13 +446,23 @@ class ControllerView @JvmOverloads constructor(
                 leftStickActive = false
                 leftStickPointerId = -1
                 leftStickX = 0f; leftStickY = 0f
+                // Envío inmediato del paquete neutro
                 onInputEvent?.invoke(InputMessage.StickEvent("stick", "left", 0, 0))
+                // Reenvío de respaldo tras breve delay (anti-drift por pérdida de paquetes)
+                postDelayed({ 
+                    onInputEvent?.invoke(InputMessage.StickEvent("stick", "left", 0, 0))
+                }, 50)
             }
             "stick_right" -> {
                 rightStickActive = false
                 rightStickPointerId = -1
                 rightStickX = 0f; rightStickY = 0f
+                // Envío inmediato del paquete neutro
                 onInputEvent?.invoke(InputMessage.StickEvent("stick", "right", 0, 0))
+                // Reenvío de respaldo tras breve delay
+                postDelayed({ 
+                    onInputEvent?.invoke(InputMessage.StickEvent("stick", "right", 0, 0))
+                }, 50)
             }
             else -> toggleButton(action, false)
         }
@@ -468,6 +479,9 @@ class ControllerView @JvmOverloads constructor(
         leftStickPointerId = -1; rightStickPointerId = -1
         leftStickX = 0f; leftStickY = 0f
         rightStickX = 0f; rightStickY = 0f
+        // Envío inmediato de paquetes neutros
+        onInputEvent?.invoke(InputMessage.StickEvent("stick", "left", 0, 0))
+        onInputEvent?.invoke(InputMessage.StickEvent("stick", "right", 0, 0))
         invalidate()
     }
 
