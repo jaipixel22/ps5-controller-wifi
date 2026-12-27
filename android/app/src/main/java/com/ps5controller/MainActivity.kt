@@ -1,0 +1,72 @@
+package com.ps5controller
+
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.widget.*
+import androidx.appcompat.app.AppCompatActivity
+import com.ps5controller.input.ControllerView
+import com.ps5controller.net.InputMessage
+import com.ps5controller.ws.WsClient
+import java.util.Timer
+import kotlin.concurrent.scheduleAtFixedRate
+
+class MainActivity : AppCompatActivity() {
+    private lateinit var editIp: EditText
+    private lateinit var txtStatus: TextView
+    private lateinit var btnConnect: Button
+    private lateinit var controllerView: ControllerView
+    private var wsClient: WsClient? = null
+    private var isConnected = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var heartbeatTimer: Timer? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+        editIp = findViewById(R.id.editIp)
+        txtStatus = findViewById(R.id.txtStatus)
+        btnConnect = findViewById(R.id.btnConnect)
+        controllerView = findViewById(R.id.controllerView)
+        controllerView.onInputEvent = { msg -> sendMessage(msg) }
+        btnConnect.setOnClickListener { if (isConnected) disconnect() else connect() }
+    }
+
+    override fun onDestroy() { super.onDestroy(); disconnect() }
+
+    private fun connect() {
+        val ip = editIp.text.toString().trim()
+        if (ip.isBlank()) { Toast.makeText(this, "Ingresa IP del PC", Toast.LENGTH_SHORT).show(); return }
+        setStatus("Conectando...", "#FFAA00")
+        btnConnect.isEnabled = false
+        wsClient = WsClient("ws://$ip:9000",
+            onConnected = { mainHandler.post { isConnected = true; setStatus("Conectado ✔", "#00FF88"); btnConnect.text = "Desconectar"; btnConnect.isEnabled = true; startHeartbeat() } },
+            onDisconnected = { r -> mainHandler.post { onDisconnect(r) } },
+            onError = { e -> mainHandler.post { setStatus("Error: $e", "#FF4444"); btnConnect.isEnabled = true } }
+        )
+        wsClient?.connect()
+    }
+
+    private fun disconnect() {
+        stopHeartbeat(); wsClient?.disconnect(); wsClient = null; isConnected = false
+        setStatus("Desconectado", "#FF4444"); btnConnect.text = "Conectar"; btnConnect.isEnabled = true
+    }
+
+    private fun onDisconnect(reason: String) {
+        stopHeartbeat(); isConnected = false
+        setStatus("Desconectado", "#FF4444"); btnConnect.text = "Conectar"; btnConnect.isEnabled = true
+    }
+
+    private fun sendMessage(msg: InputMessage) { if (isConnected) wsClient?.send(msg) }
+
+    private fun startHeartbeat() {
+        stopHeartbeat()
+        heartbeatTimer = Timer()
+        heartbeatTimer?.scheduleAtFixedRate(3000, 3000) { sendMessage(InputMessage.Heartbeat()) }
+    }
+    private fun stopHeartbeat() { heartbeatTimer?.cancel(); heartbeatTimer = null }
+
+    private fun setStatus(text: String, color: String) {
+        mainHandler.post { txtStatus.text = text; txtStatus.setTextColor(android.graphics.Color.parseColor(color)) }
+    }
+}

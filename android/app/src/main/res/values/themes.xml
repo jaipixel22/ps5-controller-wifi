@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.PS5Controller" parent="Theme.MaterialComponents.NoActionBar">
+        <item name="colorPrimary">#0070D1</item>
+        <item name="colorPrimaryDark">#005BA1</item>
+        <item name="colorAccent">#00D4FF</item>
+        <item name="android:windowBackground">#0A0A1A</item>
+        <item name="android:statusBarColor">#0A0A1A</item>
+        <item name="android:navigationBarColor">#0A0A1A</item>
+    </style>
+</resources>
